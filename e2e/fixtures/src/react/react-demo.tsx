@@ -32,7 +32,7 @@ import { Profiler, useCallback, useEffect, useRef } from "react";
 // own `diagram` renderer (below) intentionally throws, to exercise the
 // per-portal ErrorBoundary test, so offering a working "Diagram" slash item
 // pointed at plugins' real DiagramView would be a confusing mismatch.
-const PLUGIN_SLASH_ITEMS: SlashItem[] = pluginSlashItems.filter((item) => item.type !== "diagram").map((item) => ({ id: item.type, ...item }));
+const PLUGIN_SLASH_ITEMS: SlashItem[] = pluginSlashItems.filter((item) => item.type !== "diagram");
 
 declare global {
   interface Window {

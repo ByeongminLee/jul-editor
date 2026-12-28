@@ -12,6 +12,7 @@ export { createFetchResolveData, readDataSource } from "../data/resolve-data.js"
 export type { DataSource, ResolveData } from "../data/resolve-data.js";
 
 export const chartSlashItem: SlashItem = {
+  id: "chart",
   type: "chart",
   title: "Chart",
   labelKey: "slashChart",

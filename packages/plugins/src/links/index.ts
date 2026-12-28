@@ -25,24 +25,28 @@ export type { IframeClassNames, IframeViewProps } from "./iframe-view.js";
 // core's own `embed` block (YouTube / Vimeo / link card) already owns that title, and a
 // host that registers both would list two identical "Embed" items.
 export const bookmarkSlashItem: SlashItem = {
+  id: "bookmark",
   type: "bookmark",
   title: "Bookmark",
   keywords: ["bookmark", "link", "card", "url", "북마크", "링크"],
   create: () => ({ id: newId(), type: "bookmark", props: {} }),
 };
 export const embedSlashItem: SlashItem = {
+  id: "web-embed",
   type: "iframe",
   title: "Web embed",
   keywords: ["embed", "web", "iframe", "video", "loom", "codepen", "임베드", "삽입"],
   create: () => ({ id: newId(), type: "iframe", props: {} }),
 };
 export const figmaSlashItem: SlashItem = {
+  id: "figma",
   type: "iframe",
   title: "Figma",
   keywords: ["figma", "design", "피그마", "디자인"],
   create: () => ({ id: newId(), type: "iframe", props: {} }),
 };
 export const githubSlashItem: SlashItem = {
+  id: "github",
   type: "bookmark",
   title: "GitHub",
   keywords: ["github", "repo", "issue", "pr", "gist", "깃허브"],

@@ -36,3 +36,9 @@ export function usePluginControls(editor: CoreEditor | undefined, selected: bool
     },
   };
 }
+
+/** True when the editor is read-only, by the `readOnly` prop or by the editor itself (`editor.isReadOnly()`).
+ * Block views use it to hide or disable their controls, so a read-only document offers no edit affordance. */
+export function readOnlyOf(editor: CoreEditor | undefined, readOnly?: boolean): boolean {
+  return !!readOnly || !!editor?.isReadOnly?.();
+}

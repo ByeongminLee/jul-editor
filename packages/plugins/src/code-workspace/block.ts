@@ -139,6 +139,7 @@ export const codeWorkspaceBlock = defineBlock({
 });
 
 export const codeWorkspaceSlashItem: SlashItem = {
+  id: "code-workspace",
   type: "codeWorkspace",
   title: "Code Workspace",
   labelKey: "slashCodeWorkspace",

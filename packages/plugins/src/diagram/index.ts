@@ -5,6 +5,7 @@ export { DiagramView } from "../diagram-view.js";
 export type { DiagramViewProps, DiagramViewClassNames } from "../diagram-view.js";
 
 export const diagramSlashItem: SlashItem = {
+  id: "diagram",
   type: "diagram",
   title: "Diagram",
   labelKey: "slashDiagram",

@@ -72,6 +72,7 @@ export const tocBlock = defineBlock({
 });
 
 export const tocSlashItem: SlashItem = {
+  id: "toc",
   type: "toc",
   title: "Table of contents",
   keywords: ["toc", "table of contents", "outline", "contents", "목차", "차례", "개요"],

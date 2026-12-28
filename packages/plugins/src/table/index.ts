@@ -8,6 +8,7 @@ export { createFetchResolveData, readDataSource } from "../data/resolve-data.js"
 export type { DataSource, ResolveData } from "../data/resolve-data.js";
 
 export const dataTableSlashItem: SlashItem = {
+  id: "data-table",
   type: "dataTable",
   title: "Data table",
   labelKey: "slashDataTable",

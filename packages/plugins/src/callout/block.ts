@@ -162,6 +162,7 @@ export const calloutBlock = defineBlock({
 
 /** Slash menu entry; `/callout` plus Korean synonyms. */
 export const calloutSlashItem: SlashItem = {
+  id: "callout",
   type: "callout",
   title: "Callout",
   keywords: ["callout", "alert", "note", "info", "admonition", "콜아웃", "강조", "알림", "메모"],

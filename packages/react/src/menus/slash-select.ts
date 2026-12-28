@@ -77,18 +77,23 @@ export function selectSlashItem(item: SlashItem, ctx: UseSuggestionSelectCtx, re
   // slot, otherwise swapped for the new block. A slash typed after other
   // text (or in a block with nested children) inserts after instead.
   const wholeBlock = rec.childIds.length === 0 && range.from === 0 && range.to === contentLength(rec.content);
+  // One create() call: its content (e.g. a status chip) and children must both survive.
+  const created = item.create ? item.create() : null;
 
   editor.update((tx) => {
     let t = tx.replaceContent(range.blockId, range.from, range.to, []);
-    if (cursorSlot && wholeBlock) {
-      t = t.setType(range.blockId, item.type, item.props);
-      const point = { blockId: range.blockId, offset: 0 };
+    if (cursorSlot && wholeBlock && !created?.children?.length) {
+      t = t.setType(range.blockId, item.type, created ? created.props : item.props);
+      // Converted in place: the created content goes into the emptied block, the caret ends after it.
+      const content = created?.content ?? [];
+      if (content.length) t = t.replaceContent(range.blockId, 0, 0, content);
+      const point = { blockId: range.blockId, offset: contentLength(content) };
       return t.setSelection({ type: "text", anchor: point, focus: point });
     }
-    const block = buildBlockForItem(registry, item);
+    const block = created ?? buildBlockForItem(registry, item);
     t = t.insertBlock(parentId, index + 1, block);
     if (cursorSlot) {
-      const point = { blockId: block.id, offset: 0 };
+      const point = { blockId: block.id, offset: contentLength(block.content ?? []) };
       return t.setSelection({ type: "text", anchor: point, focus: point });
     }
     const after: Block = { id: newId(), type: "paragraph", props: {}, content: [] };
