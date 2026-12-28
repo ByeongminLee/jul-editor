@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Code } from "../components/code-block.js";
 import { DocsStyleAnatomy } from "../components/docs/style-anatomy.js";
 import { DocsLive, DocsLiveDiff, type DocsChartKind } from "../components/docs/live.js";
+import { DocsCommentsReader } from "../components/docs/comments-canvas.js";
 import { useSiteSettings } from "../app/site-settings.js";
 
 const Customization = lazy(() => import("../components/docs/customization-canvas.js").then((m) => ({ default: m.DocsCustomizationCanvas })));
@@ -53,9 +54,10 @@ function DemoSlot({ slotKey, children }: { slotKey: string; children: ReactNode 
   return register ? <div ref={ref} /> : <>{children}</>;
 }
 
-function DemoContent({ example }: { example: "composition" | "formats" | "tags" | "typography" | "toolbar" | "style-slots" | "custom-blocks" | "menus" | "menus-custom" | "view" | "tables" | "media" | "state" | "extension-api" | "diagram" | "data-table" | "code-blocks" | "code-workspace" | "code-workspace-ide" | "chart-customization" | "diff" }) {
+function DemoContent({ example }: { example: "composition" | "formats" | "tags" | "typography" | "toolbar" | "style-slots" | "custom-blocks" | "menus" | "menus-custom" | "view" | "tables" | "media" | "state" | "extension-api" | "diagram" | "data-table" | "code-blocks" | "code-workspace" | "code-workspace-ide" | "chart-customization" | "diff" | "comments-readonly" }) {
   const { locale } = useSiteSettings();
   if (example === "diff") return <DocsLiveDiff locale={locale} />;
+  if (example === "comments-readonly") return <DocsCommentsReader locale={locale} />;
   if (example === "composition" || example === "formats" || example === "tags") return <DocsLive example={example} locale={locale} chartKind="bar" />;
   return <Suspense fallback={<div className="docs-live-loading">{locale === "ko" ? "예제 불러오는 중…" : "Loading example…"}</div>}>
     {example === "typography" || example === "toolbar" || example === "custom-blocks"

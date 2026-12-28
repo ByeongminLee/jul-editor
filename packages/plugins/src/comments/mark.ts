@@ -16,8 +16,9 @@
 // reattaches automatically if undo brings the text back.
 
 import { defineMark } from "@jul-editor/core";
-import type { Editor, EditorState, Inline, Mark, Registry, Selection, Store, TextInline } from "@jul-editor/core";
+import type { Block, Editor, EditorState, Inline, Mark, Op, Registry, Selection, Store, TextInline } from "@jul-editor/core";
 import { orderPoints, contentLength, sliceContent, textSelectionBlockIds } from "@jul-editor/core";
+import type { ThreadRange } from "./types.js";
 
 export const COMMENT_MARK = "comment";
 
@@ -49,11 +50,7 @@ export function threadIdOf(mark: Mark): string | null {
   return mark.type === COMMENT_MARK && typeof mark.attrs?.threadId === "string" && mark.attrs.threadId ? mark.attrs.threadId : null;
 }
 
-export interface ThreadRange {
-  blockId: string;
-  from: number;
-  to: number;
-}
+export type { ThreadRange };
 
 const isTextInl = (inl: Inline): inl is TextInline => inl.type === "text";
 
@@ -110,16 +107,21 @@ export function threadIdsAtPoint(state: EditorState): string[] {
   return before.length ? before : at(p.offset);
 }
 
+/** Blocks whose text can carry marks. Code and void blocks never do. Shared by the
+ * client (selection ranges) and the server helpers, so both agree on what is markable. */
+function isMarkableBlock(registry: Registry | undefined, rec: Block): boolean {
+  const spec = registry?.blocks.get(rec.type);
+  return spec ? spec.content === "inline" : rec.type !== "codeBlock" && !!rec.content;
+}
+
 /** Per-block [from,to) pieces of a text selection, in document order. */
-function selectionRanges(store: Store, registry: Registry | undefined, sel: Extract<Selection, { type: "text" }>): ThreadRange[] {
+export function rangesOfSelection(store: Store, registry: Registry | undefined, sel: Extract<Selection, { type: "text" }>): ThreadRange[] {
   const ids = textSelectionBlockIds(store, sel);
   const [start, end] = orderPoints(store, sel.anchor, sel.focus);
   const out: ThreadRange[] = [];
   for (const blockId of ids) {
     const rec = store.records.get(blockId);
-    if (!rec) continue;
-    const spec = registry?.blocks.get(rec.type);
-    if (spec ? spec.content !== "inline" : rec.type === "codeBlock" || !rec.content) continue; // code/void blocks carry no marks
+    if (!rec || !isMarkableBlock(registry, rec)) continue;
     const len = contentLength(rec.content);
     const from = blockId === start.blockId ? start.offset : 0;
     const to = blockId === end.blockId ? end.offset : len;
@@ -128,9 +130,10 @@ function selectionRanges(store: Store, registry: Registry | undefined, sel: Extr
   return out;
 }
 
-/** The plain text a text selection covers (blocks joined by a space). "" for no real range. */
-export function quoteOfSelection(store: Store, registry: Registry | undefined, sel: Extract<Selection, { type: "text" }>): string {
-  return selectionRanges(store, registry, sel)
+/** The plain text of some ranges (text runs only, blocks joined by a space). This one
+ * function builds every quote, client and server, so a quote always matches its ranges. */
+export function quoteOfRanges(store: Store, ranges: ThreadRange[]): string {
+  return ranges
     .map((r) =>
       sliceContent(store.records.get(r.blockId)?.content ?? [], r.from, r.to)
         .map((i) => (isTextInl(i) ? i.text : ""))
@@ -139,23 +142,28 @@ export function quoteOfSelection(store: Store, registry: Registry | undefined, s
     .join(" ");
 }
 
+/** The plain text a text selection covers (blocks joined by a space). "" for no real range. */
+export function quoteOfSelection(store: Store, registry: Registry | undefined, sel: Extract<Selection, { type: "text" }>): string {
+  return quoteOfRanges(store, rangesOfSelection(store, registry, sel));
+}
+
+const setMarkOp = (r: ThreadRange, threadId: string, add: boolean): Op => ({
+  type: "setMark",
+  id: r.blockId,
+  from: r.from,
+  to: r.to,
+  mark: { type: COMMENT_MARK, attrs: { threadId } },
+  add,
+});
+
 /** Adds `{comment, threadId}` to every text run inside `sel`. Returns false when the
- * selection holds no markable text. One undo step. */
+ * selection holds no markable text. One undo step. Uses setMark (not replaceContent), so
+ * text typed by a collaborator in the same range is kept and merged, not overwritten. */
 export function addCommentMark(editor: Editor, registry: Registry | undefined, sel: Extract<Selection, { type: "text" }>, threadId: string): boolean {
-  const ranges = selectionRanges(editor.getState().store, registry, sel);
+  const ranges = rangesOfSelection(editor.getState().store, registry, sel);
   if (ranges.length === 0) return false;
   editor.update((tx) => {
-    const store = editor.getState().store;
-    for (const { blockId, from, to } of ranges) {
-      const slice = sliceContent(store.records.get(blockId)?.content ?? [], from, to);
-      const next = slice.map((inl): Inline => {
-        if (!isTextInl(inl)) return inl;
-        const marks = inl.marks ?? [];
-        if (marks.some((m) => threadIdOf(m) === threadId)) return inl;
-        return { type: "text", text: inl.text, marks: [...marks, { type: COMMENT_MARK, attrs: { threadId } }] };
-      });
-      tx.replaceContent(blockId, from, to, next);
-    }
+    for (const r of ranges) tx.setMark(r.blockId, r.from, r.to, { type: COMMENT_MARK, attrs: { threadId } }, true);
     return tx;
   });
   return true;
@@ -166,19 +174,75 @@ export function removeCommentMark(editor: Editor, threadId: string): boolean {
   const ranges = findCommentRanges(editor.getState().store).get(threadId);
   if (!ranges || ranges.length === 0) return false;
   editor.update((tx) => {
-    const store = editor.getState().store;
-    for (const { blockId, from, to } of ranges) {
-      const slice = sliceContent(store.records.get(blockId)?.content ?? [], from, to);
-      const next = slice.map((inl): Inline => {
-        if (!isTextInl(inl)) return inl;
-        const marks = (inl.marks ?? []).filter((m) => threadIdOf(m) !== threadId);
-        return marks.length ? { type: "text", text: inl.text, marks } : { type: "text", text: inl.text };
-      });
-      tx.replaceContent(blockId, from, to, next);
-    }
+    for (const r of ranges) tx.setMark(r.blockId, r.from, r.to, { type: COMMENT_MARK, attrs: { threadId } }, false);
     return tx;
   });
   return true;
+}
+
+// ---- server side -------------------------------------------------------------------------
+
+/** More pieces than this in one anchor is treated as hostile input. */
+export const MAX_ANCHOR_RANGES = 50;
+
+/** Checks client-sent ranges against the host's copy. Any bad piece fails the whole list. */
+function checkRanges(store: Store, registry: Registry, input: unknown[]): ThreadRange[] | null {
+  const out: ThreadRange[] = [];
+  for (const r of input) {
+    if (!r || typeof r !== "object") return null;
+    const { blockId, from, to } = r as Record<string, unknown>;
+    if (typeof blockId !== "string" || typeof from !== "number" || typeof to !== "number") return null;
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to) return null;
+    const rec = store.records.get(blockId);
+    if (!rec || !isMarkableBlock(registry, rec)) return null;
+    // past the end is not hostile by itself: the block may have become shorter since the selection
+    out.push({ blockId, from, to: Math.min(to, contentLength(rec.content)) });
+  }
+  return out;
+}
+
+/** The single place in `blockId` where `quote` occurs, as a range; null when it occurs
+ * zero or several times. Matches the text only, with offsets mapped back to the content. */
+function uniqueSpan(store: Store, blockId: string, quote: string): ThreadRange | null {
+  let plain = "";
+  const at: number[] = [];
+  let offset = 0;
+  for (const inl of store.records.get(blockId)?.content ?? []) {
+    if (isTextInl(inl)) for (let i = 0; i < inl.text.length; i++) {
+      plain += inl.text[i];
+      at.push(offset + i);
+    }
+    offset += isTextInl(inl) ? inl.text.length : 1;
+  }
+  const first = plain.indexOf(quote);
+  if (first === -1 || plain.indexOf(quote, first + 1) !== -1) return null;
+  return { blockId, from: at[first]!, to: at[first + quote.length - 1]! + 1 };
+}
+
+/** Ops that put a thread's comment mark on a text anchor, for the host to apply to its own
+ * copy of the document (server mode). `anchor` is untrusted: anything the client sent.
+ *
+ * Rule: if the text at `ranges` still equals `quote`, mark those ranges. Otherwise, for a
+ * single-block anchor only, mark the one place where `quote` occurs in that block (the text
+ * was moved). Anything else, or any invalid input, gives null, and the thread stays a
+ * quote-only thread. Never throws. */
+export function commentMarkOps(store: Store, registry: Registry, anchor: unknown, threadId: string): Op[] | null {
+  if (typeof threadId !== "string" || !threadId || !registry.isKnownMark(COMMENT_MARK)) return null;
+  if (!anchor || typeof anchor !== "object") return null;
+  const { type, quote, ranges } = anchor as Record<string, unknown>;
+  if (type !== "text" || typeof quote !== "string" || !quote) return null;
+  if (!Array.isArray(ranges) || ranges.length === 0 || ranges.length > MAX_ANCHOR_RANGES) return null;
+  const checked = checkRanges(store, registry, ranges);
+  if (!checked) return null;
+  if (quoteOfRanges(store, checked) === quote) return checked.map((r) => setMarkOp(r, threadId, true));
+  if (checked.length !== 1) return null;
+  const place = uniqueSpan(store, checked[0]!.blockId, quote);
+  return place ? [setMarkOp(place, threadId, true)] : null;
+}
+
+/** Ops that strip `threadId`'s mark from the host's copy (the thread was deleted). */
+export function removeCommentMarkOps(store: Store, threadId: string): Op[] {
+  return (findCommentRanges(store).get(threadId) ?? []).map((r) => setMarkOp(r, threadId, false));
 }
 
 /** Convenience: a block (by id) still present in the doc? */

@@ -20,11 +20,20 @@ export interface Comment {
   editedAt?: number;
 }
 
+/** A piece of text inside one block, as offsets into that block's content. */
+export interface ThreadRange {
+  blockId: string;
+  from: number;
+  to: number;
+}
+
 /** What a thread is attached to.
  * - `text`: a range of text. The truth lives in the doc (a `comment` mark with this
  *   thread's id); `quote` is the text at creation time, for display/detached threads.
+ *   `ranges` is where the selection was (sent in both mark modes). A server in
+ *   "server" mode places the mark from it; the client never trusts it blindly.
  * - `block`: a whole block, by block id (ids are stable across edits, moves, undo). */
-export type CommentAnchor = { type: "text"; quote: string } | { type: "block"; blockId: string };
+export type CommentAnchor = { type: "text"; quote: string; ranges?: ThreadRange[] } | { type: "block"; blockId: string };
 
 export type ThreadStatus = "open" | "resolved";
 

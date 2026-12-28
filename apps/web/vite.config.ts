@@ -54,6 +54,7 @@ export default defineConfig({
       { find: /^@jul-editor\/plugins\/columns$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/columns/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/links$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/links/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/comments$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/comments/index.ts", import.meta.url)) },
+      { find: /^@jul-editor\/plugins\/comments\/server$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/comments/server.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/collaboration$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/collaboration/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/index.ts", import.meta.url)) },
     ],

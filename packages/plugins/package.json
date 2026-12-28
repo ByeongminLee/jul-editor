@@ -74,6 +74,11 @@
       "import": "./dist/comments/index.js",
       "default": "./dist/comments/index.js"
     },
+    "./comments/server": {
+      "types": "./dist/comments/server.d.ts",
+      "import": "./dist/comments/server.js",
+      "default": "./dist/comments/server.js"
+    },
     "./collaboration": {
       "types": "./dist/collaboration/index.d.ts",
       "import": "./dist/collaboration/index.js",

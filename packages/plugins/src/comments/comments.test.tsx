@@ -79,7 +79,7 @@ describe("comment mark anchoring", () => {
     editor.update((tx) => tx.setSelection(sel("p1", 6, 11)));
     expect(c.beginDraft()).toBe(true);
     const thread = await c.submitDraft("why brave?");
-    expect(thread?.anchor).toEqual({ type: "text", quote: "brave" });
+    expect(thread?.anchor).toEqual({ type: "text", quote: "brave", ranges: [{ blockId: "p1", from: 6, to: 11 }] });
     expect(c.getState().threads[0]).toMatchObject({ detached: false });
 
     editor.update((tx) => tx.deleteRange(sel("p1", 5, 11)).setSelection(sel("p1", 5)));

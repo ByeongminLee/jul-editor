@@ -11,7 +11,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type { CSSProperties, ReactNode } from "react";
 import type { CommentAdapter } from "./adapter.js";
 import { createCommentsController, filterThreads } from "./controller.js";
-import type { CommentFilter, CommentsCallbacks, CommentsController, CommentsState, ThreadView } from "./controller.js";
+import type { CommentFilter, CommentMarkMode, CommentsCallbacks, CommentsController, CommentsState, ThreadView } from "./controller.js";
 import type { Comment, CommentAuthor } from "./types.js";
 
 // ---- labels -----------------------------------------------------------------------
@@ -37,6 +37,7 @@ export interface CommentLabels {
   resolve: string;
   reopen: string;
   edited: string;
+  createFailed: string;
 }
 
 export const EN_COMMENT_LABELS: CommentLabels = {
@@ -60,6 +61,7 @@ export const EN_COMMENT_LABELS: CommentLabels = {
   resolve: "Resolve",
   reopen: "Reopen",
   edited: "edited",
+  createFailed: "Could not save the comment. Check the connection and try again.",
 };
 
 export const KO_COMMENT_LABELS: CommentLabels = {
@@ -83,6 +85,7 @@ export const KO_COMMENT_LABELS: CommentLabels = {
   resolve: "해결",
   reopen: "다시 열기",
   edited: "수정됨",
+  createFailed: "댓글을 저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.",
 };
 
 // ---- context / provider ---------------------------------------------------------------
@@ -99,13 +102,16 @@ export interface CommentsProviderProps extends CommentsCallbacks {
   formatTime?: (ts: number) => string;
   /** Inject the highlight stylesheet (default true). Disable to style `[data-mark="comment"]` yourself. */
   injectStyles?: boolean;
+  /** "client" (default): the controller writes the mark. "server": the host applies it, so a
+   * read-only editor can comment. See CommentMarkMode. */
+  markMode?: CommentMarkMode;
   children?: ReactNode;
 }
 
 /** Provides the comments controller to the components below. Pass the core editor
  * (e.g. from react's `useEditor()`); use <EditorCommentsProvider> to fetch it from context. */
 export function CommentsProvider(props: CommentsProviderProps): ReactNode {
-  const { editor, adapter, author, locale, labels, formatTime, injectStyles = true, children } = props;
+  const { editor, adapter, author, locale, labels, formatTime, injectStyles = true, markMode, children } = props;
   // callbacks/author are read through refs so a new inline function never rebuilds the controller
   const cbRef = useRef(props);
   cbRef.current = props;
@@ -118,6 +124,7 @@ export function CommentsProvider(props: CommentsProviderProps): ReactNode {
     const c = createCommentsController({
       editor,
       adapter,
+      markMode,
       author: () => (typeof authorRef.current === "function" ? authorRef.current() : authorRef.current),
       onThreadCreated: (t) => cbRef.current.onThreadCreated?.(t),
       onThreadUpdated: (t) => cbRef.current.onThreadUpdated?.(t),
@@ -130,7 +137,7 @@ export function CommentsProvider(props: CommentsProviderProps): ReactNode {
       c.destroy();
       setController(null);
     };
-  }, [editor, adapter]);
+  }, [editor, adapter, markMode]);
 
   // hover tracking by delegation on the editor root (spans are re-created on render, so no per-span listeners)
   useEffect(() => {
@@ -303,10 +310,10 @@ function Avatar({ author }: { author: CommentAuthor }): ReactNode {
 function Composer(props: { placeholder: string; submitLabel: string; cancelLabel?: string; initial?: string; autoFocus?: boolean; onSubmit(body: string): void; onCancel?(): void; classNames?: CommentsClassNames }): ReactNode {
   const [text, setText] = useState(props.initial ?? "");
   const cn = props.classNames ?? {};
+  // no clearing here: each composer unmounts when its submit succeeds, and a failed draft keeps its text
   const submit = () => {
     if (!text.trim()) return;
     props.onSubmit(text);
-    setText("");
   };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -558,6 +565,11 @@ export function CommentsPanel({ layout = "list", className, classNames, style, s
               </div>
             ) : null}
             <Composer placeholder={labels.placeholderNew} submitLabel={labels.submit} cancelLabel={labels.cancel} autoFocus classNames={cn} onSubmit={(b) => void controller.submitDraft(b)} onCancel={() => controller.cancelDraft()} />
+            {state.error ? (
+              <div role="alert" className={cn.badge} style={css.muted}>
+                {labels.createFailed}
+              </div>
+            ) : null}
           </div>
         ) : null}
         {visible.map((v) => (

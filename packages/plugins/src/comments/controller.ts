@@ -9,11 +9,17 @@
 import { newId } from "@jul-editor/core";
 import type { Editor, Registry, Selection } from "@jul-editor/core";
 import type { CommentAdapter } from "./adapter.js";
-import { addCommentMark, docOrder, findCommentRanges, quoteOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
-import type { ThreadRange } from "./mark.js";
-import type { CommentAuthor, CommentThread } from "./types.js";
+import { commentMarkOps, docOrder, findCommentRanges, quoteOfSelection, rangesOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
+import type { CommentAuthor, CommentThread, ThreadRange } from "./types.js";
 
 export type CommentFilter = "all" | "open" | "resolved";
+
+/** Who writes the comment mark into the document.
+ * - "client" (default): this controller adds and removes the mark itself, in one undo step.
+ * - "server": the controller never changes the document. The host server applies the mark
+ *   (commentMarkOps) and the change reaches readers through editor.applyRemote. Use it for
+ *   read-only readers who may comment. */
+export type CommentMarkMode = "client" | "server";
 
 export interface ThreadView {
   thread: CommentThread;
@@ -43,6 +49,8 @@ export interface CommentsState {
   orphanMarks: string[];
   /** A non-collapsed text selection exists (the "Add comment" button's enabled state). */
   canAdd: boolean;
+  /** The last draft submit failed. The draft stays open with its text, so the user can retry. */
+  error: boolean;
 }
 
 export interface CommentsCallbacks {
@@ -61,6 +69,8 @@ export interface CommentsControllerOptions extends CommentsCallbacks {
   author: CommentAuthor | (() => CommentAuthor);
   /** Only used to skip non-text blocks when marking a range; optional. */
   registry?: Registry;
+  /** Default "client". See CommentMarkMode. */
+  markMode?: CommentMarkMode;
 }
 
 export interface CommentsController {
@@ -98,7 +108,8 @@ export function createCommentsController(options: CommentsControllerOptions): Co
   const listeners = new Set<() => void>();
   let destroyed = false;
 
-  let state: CommentsState = { ready: false, threads: [], selectedThreadId: null, hoveredThreadId: null, filter: "all", draft: null, orphanMarks: [], canAdd: false };
+  let state: CommentsState = { ready: false, threads: [], selectedThreadId: null, hoveredThreadId: null, filter: "all", draft: null, orphanMarks: [], canAdd: false, error: false };
+  const serverMarks = options.markMode === "server";
 
   const author = (): CommentAuthor => (typeof options.author === "function" ? options.author() : options.author);
 
@@ -194,8 +205,20 @@ export function createCommentsController(options: CommentsControllerOptions): Co
     if (sel.anchor.blockId === sel.focus.blockId && sel.anchor.offset === sel.focus.offset) return false;
     const quote = quoteOfSelection(editor.getState().store, registry, sel);
     if (!quote) return false;
-    set({ draft: { type: "text", selection: sel, quote } });
+    set({ draft: { type: "text", selection: sel, quote }, error: false });
     return true;
+  }
+
+  /** Client mode: puts the mark where the quote is now. The text may have moved while the
+   * request was in flight (a collaborator typed), so this uses the same rule the server does
+   * (commentMarkOps) instead of the selection captured before the await. */
+  function markClient(threadId: string, quote: string, ranges: ThreadRange[]): void {
+    const ops = commentMarkOps(editor.getState().store, editor.getRegistry(), { type: "text", quote, ranges }, threadId);
+    if (!ops) return;
+    editor.update((tx) => {
+      for (const op of ops) if (op.type === "setMark") tx.setMark(op.id, op.from, op.to, op.mark, op.add);
+      return tx;
+    });
   }
 
   async function submitDraft(body: string): Promise<CommentThread | null> {
@@ -205,25 +228,33 @@ export function createCommentsController(options: CommentsControllerOptions): Co
     const id = newId();
     if (draft.type === "text") {
       // the doc may have moved on while the box was open: only mark if the same text is still there
-      if (quoteOfSelection(editor.getState().store, registry, draft.selection) !== draft.quote) {
-        set({ draft: null });
+      const store = editor.getState().store;
+      if (quoteOfSelection(store, registry, draft.selection) !== draft.quote) {
+        set({ draft: null, error: false });
         return null;
       }
-      const thread = await guarded(() => adapter.createThread({ id, anchor: { type: "text", quote: draft.quote }, body: text, author: author() }));
-      if (!thread) return null;
-      addCommentMark(editor, registry, draft.selection, id);
-      set({ draft: null, selectedThreadId: id });
+      const ranges = rangesOfSelection(store, registry, draft.selection);
+      const thread = await guarded(() => adapter.createThread({ id, anchor: { type: "text", quote: draft.quote, ranges }, body: text, author: author() }));
+      if (!thread) {
+        set({ error: true });
+        return null;
+      }
+      if (!serverMarks) markClient(id, draft.quote, ranges);
+      set({ draft: null, selectedThreadId: id, error: false });
       refresh();
       options.onThreadCreated?.(thread);
       return thread;
     }
     if (!editor.getState().store.records.has(draft.blockId)) {
-      set({ draft: null });
+      set({ draft: null, error: false });
       return null;
     }
     const thread = await guarded(() => adapter.createThread({ id, anchor: { type: "block", blockId: draft.blockId }, body: text, author: author() }));
-    if (!thread) return null;
-    set({ draft: null, selectedThreadId: id });
+    if (!thread) {
+      set({ error: true });
+      return null;
+    }
+    set({ draft: null, selectedThreadId: id, error: false });
     refresh();
     options.onThreadCreated?.(thread);
     return thread;
@@ -244,7 +275,7 @@ export function createCommentsController(options: CommentsControllerOptions): Co
       return true;
     });
     if (!ok) return;
-    removeCommentMark(editor, threadId);
+    if (!serverMarks) removeCommentMark(editor, threadId);
     threads.delete(threadId);
     refresh();
     options.onThreadDeleted?.(threadId);
@@ -263,7 +294,7 @@ export function createCommentsController(options: CommentsControllerOptions): Co
       set({ draft: { type: "block", blockId } });
       return true;
     },
-    cancelDraft: () => set({ draft: null }),
+    cancelDraft: () => set({ draft: null, error: false }),
     submitDraft,
     async addComment(body) {
       return beginDraft() ? submitDraft(body) : null;
@@ -276,7 +307,7 @@ export function createCommentsController(options: CommentsControllerOptions): Co
       if (!t) return;
       if (t.t === null) {
         // last comment gone: the adapter deleted the thread, so drop its anchor too
-        removeCommentMark(editor, threadId);
+        if (!serverMarks) removeCommentMark(editor, threadId);
         threads.delete(threadId);
         refresh();
         if (before) options.onThreadDeleted?.(threadId);
