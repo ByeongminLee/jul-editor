@@ -17,7 +17,7 @@ export function bubblePlacement(rect: DOMRect, size: { width: number; height: nu
 
 /** `ref` + fixed-position `style` for a bubble menu element: measured after layout (re-rendered
  * before paint), so the flip and clamp use the bubble's real size. */
-export function useBubblePlacement<T extends HTMLElement = HTMLDivElement>(rect: DOMRect, guess = { width: 110, height: 40 }): { ref: RefObject<T | null>; style: CSSProperties } {
+export function useBubblePlacement<T extends HTMLElement = HTMLDivElement>(rect: DOMRect | null, guess = { width: 110, height: 40 }): { ref: RefObject<T | null>; style: CSSProperties } {
   const ref = useRef<T>(null);
   const [size, setSize] = useState(guess);
   useLayoutEffect(() => {
@@ -25,6 +25,6 @@ export function useBubblePlacement<T extends HTMLElement = HTMLDivElement>(rect:
     if (!el) return;
     if (el.offsetWidth !== size.width || el.offsetHeight !== size.height) setSize({ width: el.offsetWidth, height: el.offsetHeight });
   });
-  const place = bubblePlacement(rect, size);
+  const place = rect ? bubblePlacement(rect, size) : null;
   return { ref, style: place ? { left: place.left, top: place.top } : { left: 0, top: 0, visibility: "hidden" } };
 }

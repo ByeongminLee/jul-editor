@@ -3,6 +3,6 @@ import { VERSION } from "./";
 
 describe("@jul-editor/core placeholder", () => {
   it("exports something", () => {
-    expect(VERSION).toBe("0.2.0");
+    expect(VERSION).toBe("0.3.0");
   });
 });

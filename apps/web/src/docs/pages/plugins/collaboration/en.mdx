@@ -1,5 +1,11 @@
 `@jul-editor/plugins/collaboration` adds real-time co-editing on top of the core's op model, without Yjs. The host app supplies only a transport. Remote carets and selections are drawn for you, and undo stays local.
 
+## Edit either copy
+
+Type in either editor. Mina and Jun share a document through an in-memory transport in this tab.
+
+<Demo example="collaboration" />
+
 ```tsx
 import { CollabAvatars, createBroadcastChannelTransport, useCollaboration } from "@jul-editor/plugins/collaboration";
 import { useEditor } from "@jul-editor/react";
@@ -64,6 +70,8 @@ socket.onmessage = (e) => {
 };
 ```
 
+Use `onClose({ code, reason })` on the client transport to react to a close code from your server, such as a lost permission. `connect` rejects when the socket closes before it opens.
+
 `applied` must reach every socket, including the sender, because the sender uses it as the acknowledgement. Clients drop `snapshot` messages whose `to` is not theirs.
 
 ## What you get
@@ -74,8 +82,8 @@ socket.onmessage = (e) => {
 
 ## Limits
 
-- Offline edits are not merged. While not connected, local edits are not sent, and the room's snapshot replaces the local document on rejoin.
+- Offline edits are not merged. While not connected, local edits are not sent, and the room's snapshot replaces the local document on rejoin. `onOfflineOps` receives the edits that did not reach the document, so the host can reapply them.
 - Serverless leader election (BroadcastChannel, memory) is best effort and keeps nothing once all tabs close. Use a server authority in production.
-- Undo across remote edits to the same text region can land a few characters off.
+- When a collaborator edited the same text, undo keeps what they typed and brings back only what you deleted. If the text around it is gone too, the exact place or formatting can differ.
 - Block and cell selections are not shared, only text carets and ranges.
 - The WebSocket adapter and the server sketch are examples. Authentication, authorization, and persistence belong to your backend.

@@ -41,6 +41,18 @@ function AddDivider() {
 
 <Demo example="toolbar" />
 
+## Set formatting from your own controls
+
+`toggleMark` flips a mark. When a control already knows the value it wants, use the commands that set or clear it. They work on the selection, and at a caret they apply to the next typed text.
+
+```ts
+editor.commands.setMark({ type: "textColor", attrs: { color: "#2563eb" } }); // replaces the current color
+editor.commands.unsetMark(["bold", "italic", "textColor"]);                  // clears several marks at once
+editor.commands.setTextAlign("center");                                      // text blocks or selected cells
+editor.commands.setLink("https://example.com");                              // edits the link at the caret, or adds one
+editor.openSuggestion("/");                                                  // types the trigger and opens its menu
+```
+
 ## Curate the slash menu and its hover card
 
 `items` runs after default and plugin commands are collected. Return a filtered list or an entirely new array. Its `id` distinguishes H1 from H2 even though both have `type: "heading"`. The render prop gives `items`, `activeIndex`, `getListboxProps`, and `getOptionProps`. Use `onMouseEnter` for a hover preview, while retaining the returned option props for selection. [Menus](/docs/core/menus) includes the full component code and a working hover card.

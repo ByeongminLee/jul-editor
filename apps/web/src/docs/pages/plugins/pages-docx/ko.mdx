@@ -1,5 +1,11 @@
 `@jul-editor/plugins/pages`는 편집기를 Word 같은 페이지 문서로 바꿉니다. 여백이 있는 용지, 페이지 나누기, 머리글과 바닥글 토큰, 확대와 축소, 인쇄 CSS, DOCX 가져오기와 내보내기를 제공합니다. 페이지 분할은 편집기를 감싸는 시각적 계층이며 문서 모델은 평범한 `Doc` 그대로입니다.
 
+## 문서 편집과 내보내기
+
+계약서 예문을 수정하고 DOCX 파일로 내보내세요. 다시 가져와 결과를 확인할 수 있습니다.
+
+<Demo example="pages-docx" />
+
 ```tsx
 import { PagedEditor, PageBreakView, pageBreak, ZoomControl, PageSettingsPanel,
   DEFAULT_SETTINGS } from "@jul-editor/plugins/pages";

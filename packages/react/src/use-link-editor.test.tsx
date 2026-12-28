@@ -154,3 +154,57 @@ describe("useLinkEditor", () => {
     window.prompt = realPrompt;
   });
 });
+
+it("edits the displayed link at either boundary across formats", () => {
+  const saved = doc();
+  const link = { type: "link", attrs: { href: "https://a.test" } };
+  saved.blocks[0]!.content = [
+    { type: "text", text: "a" }, { type: "text", text: "b", marks: [link] },
+    { type: "text", text: "c", marks: [link, { type: "bold" }] },
+    { type: "text", text: "d", marks: [{ type: "link", attrs: { href: "https://b.test" } }] },
+  ];
+  render(<Editor defaultValue={saved}><Editor.Content /><Probe /></Editor>);
+  for (const offset of [1, 2, 3]) {
+    const at = { blockId: "p1", offset };
+    act(() => testEditor().update(tx => tx.setSelection({ type: "text", anchor: at, focus: at })));
+    act(() => testLinkEditor().openEditor());
+    expect(testLinkEditor().href).toBe(link.attrs.href);
+  }
+  act(() => testLinkEditor().apply("new.test"));
+  expect(JSON.stringify(testEditor().getDoc()).match(/new.test/g)).toHaveLength(2);
+  act(() => testLinkEditor().remove());
+  expect(JSON.stringify(testEditor().getDoc())).not.toContain("new.test");
+});
+
+it.each([0, 2])("inserts a link at offset %i and undoes it", offset => {
+  const saved = doc();
+  if (!offset) saved.blocks[0]!.content = [];
+  render(<Editor defaultValue={saved}><Editor.Content /><Probe /></Editor>);
+  const editor = testEditor();
+  const at = { blockId: "p1", offset };
+  act(() => editor.update(tx => tx.setSelection({ type: "text", anchor: at, focus: at })));
+  act(() => testLinkEditor().openEditor());
+  act(() => testLinkEditor().apply("javascript:alert(1)"));
+  expect(testLinkEditor().open).toBe(true);
+  act(() => testLinkEditor().apply(" example.com ", offset ? "site" : undefined));
+  expect(editor.getDoc().blocks[0]!.content![offset ? 1 : 0]).toMatchObject({
+    text: offset ? "site" : "example.com", marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+  });
+  if (offset) {
+    act(() => { editor.getRoot().dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "!", bubbles: true, cancelable: true })); });
+    expect(editor.getDoc().blocks[0]!.content![2]).toEqual({ type: "text", text: "!llo world" });
+    act(() => editor.commands.undo());
+  }
+  act(() => editor.commands.undo());
+  expect(editor.getDoc().blocks[0]!.content).toEqual(saved.blocks[0]!.content);
+});
+
+it("removes a link that carries more than its href", () => {
+  const saved = doc();
+  saved.blocks[0]!.content = [{ type: "text", text: "link", marks: [{ type: "link", attrs: { href: "https://a.test", title: "abc" } }] }];
+  render(<Editor defaultValue={saved}><Editor.Content /><Probe /></Editor>);
+  const at = { blockId: "p1", offset: 2 };
+  act(() => testEditor().update(tx => tx.setSelection({ type: "text", anchor: at, focus: at })));
+  act(() => testLinkEditor().remove());
+  expect(testEditor().getDoc().blocks[0]!.content).toEqual([{ type: "text", text: "link" }]);
+});

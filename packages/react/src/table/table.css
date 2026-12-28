@@ -1,0 +1,243 @@
+/* @jul-editor/react table styles (ship with: import "@jul-editor/react/table.css").
+ * Plain CSS. Every colour and size is a custom property with a fallback, so a host
+ * themes the table by overriding variables on any ancestor. Light by default; dark
+ * with [data-theme="dark"] or with the system preference unless [data-theme="light"].
+ * The cell palette values are checked against src/table/cell-background.ts by a test. */
+
+/* ---- theme variables ---- */
+:root, [data-theme="light"] {
+  --jul-table-line: #d0d7de;
+  --jul-table-text: #1f2328;
+  --jul-table-muted: #57606a;
+  --jul-table-surface: #ffffff;
+  --jul-table-head: #f6f8fa;
+  --jul-table-accent: #0969da;
+  --jul-table-number-width: 40px;
+  --jul-table-max-height: 60vh;
+}
+[data-theme="dark"] {
+  --jul-table-line: #30363d;
+  --jul-table-text: #e6edf3;
+  --jul-table-muted: #8b949e;
+  --jul-table-surface: #0d1117;
+  --jul-table-head: #161b22;
+  --jul-table-accent: #4493f8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --jul-table-line: #30363d;
+    --jul-table-text: #e6edf3;
+    --jul-table-muted: #8b949e;
+    --jul-table-surface: #0d1117;
+    --jul-table-head: #161b22;
+    --jul-table-accent: #4493f8;
+  }
+}
+
+/* ---- cell background palette (one source: src/table/cell-background.ts) ---- */
+/* palette: light */
+:root, [data-theme="light"] {
+  --jul-cell-gray: #e6e8eb;
+  --jul-cell-brown: #eaddd2;
+  --jul-cell-orange: #fde2c4;
+  --jul-cell-yellow: #fff1b8;
+  --jul-cell-green: #d8f2dc;
+  --jul-cell-blue: #d6e8fb;
+  --jul-cell-purple: #e6dcf7;
+  --jul-cell-pink: #fbdcea;
+  --jul-cell-red: #fbd3cf;
+}
+/* palette: dark */
+[data-theme="dark"] {
+  --jul-cell-gray: #3a3f47;
+  --jul-cell-brown: #4a3a2e;
+  --jul-cell-orange: #5a3e1f;
+  --jul-cell-yellow: #5a4f1c;
+  --jul-cell-green: #2b4a33;
+  --jul-cell-blue: #2a3f5c;
+  --jul-cell-purple: #41325c;
+  --jul-cell-pink: #5a2f44;
+  --jul-cell-red: #5c2a27;
+}
+/* palette: dark (system) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --jul-cell-gray: #3a3f47;
+    --jul-cell-brown: #4a3a2e;
+    --jul-cell-orange: #5a3e1f;
+    --jul-cell-yellow: #5a4f1c;
+    --jul-cell-green: #2b4a33;
+    --jul-cell-blue: #2a3f5c;
+    --jul-cell-purple: #41325c;
+    --jul-cell-pink: #5a2f44;
+    --jul-cell-red: #5c2a27;
+  }
+}
+
+/* The palette token only sets --jul-cell-current; the cell and the sticky rules read it,
+ * so a sticky cell keeps its colour without a specificity fight. */
+[data-type="tableCell"][data-jul-editor-block-bg="gray"] { --jul-cell-current: var(--jul-cell-gray); }
+[data-type="tableCell"][data-jul-editor-block-bg="brown"] { --jul-cell-current: var(--jul-cell-brown); }
+[data-type="tableCell"][data-jul-editor-block-bg="orange"] { --jul-cell-current: var(--jul-cell-orange); }
+[data-type="tableCell"][data-jul-editor-block-bg="yellow"] { --jul-cell-current: var(--jul-cell-yellow); }
+[data-type="tableCell"][data-jul-editor-block-bg="green"] { --jul-cell-current: var(--jul-cell-green); }
+[data-type="tableCell"][data-jul-editor-block-bg="blue"] { --jul-cell-current: var(--jul-cell-blue); }
+[data-type="tableCell"][data-jul-editor-block-bg="purple"] { --jul-cell-current: var(--jul-cell-purple); }
+[data-type="tableCell"][data-jul-editor-block-bg="pink"] { --jul-cell-current: var(--jul-cell-pink); }
+[data-type="tableCell"][data-jul-editor-block-bg="red"] { --jul-cell-current: var(--jul-cell-red); }
+
+/* ---- table: a scroll container around one CSS grid (wide and long tables scroll inside themselves) ---- */
+/* The core sets only custom properties: --jul-row (and --jul-row-height when set) on each row, --jul-col/--jul-colspan/--jul-rowspan on each
+ * cell, --jul-tracks (one track per column: "88px auto") on the table. This file decides the layout. */
+[data-type="table"] {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  max-height: var(--jul-table-max-height);
+  overflow: auto;
+  margin: 16px 0;
+  color: var(--jul-table-text);
+  --jul-table-offset: 0; /* grid columns taken by the row-number column */
+}
+[data-type="table"][data-jul-editor-row-numbers] { --jul-table-offset: 1; }
+[data-type="table"] > [data-jul-editor-children] {
+  display: grid;
+  grid-template-columns: var(--jul-tracks, auto);
+  width: fit-content; /* a stored width is shown exactly (never stretched to fill the host); automatic columns wrap to the host's width */
+  border-top: 1px solid var(--jul-table-line);
+  border-left: 1px solid var(--jul-table-line);
+}
+[data-type="table"][data-jul-editor-row-numbers] > [data-jul-editor-children] {
+  grid-template-columns: var(--jul-table-number-width) var(--jul-tracks, auto);
+}
+/* rows and their child lists disappear into the table's grid; the row keeps its role and aria attributes */
+[data-type="tableRow"],
+[data-type="tableRow"] > [data-jul-editor-children] { display: contents; }
+/* the read-only view's native <thead>/<tbody> take no box of their own (its <table> is the grid) */
+[data-type="table"] > table[data-jul-editor-children] > thead,
+[data-type="table"] > table[data-jul-editor-children] > tbody { display: contents; }
+
+[data-type="tableCell"] {
+  display: block;
+  grid-row-start: var(--jul-row);
+  grid-row-end: span var(--jul-rowspan, 1);
+  grid-column-start: calc(var(--jul-col) + var(--jul-table-offset, 0));
+  grid-column-end: span var(--jul-colspan, 1);
+  box-sizing: border-box; /* a column width is the whole column, padding and border included */
+  min-width: 48px;
+  padding: 6px 9px;
+  border-right: 1px solid var(--jul-table-line);
+  border-bottom: 1px solid var(--jul-table-line);
+  vertical-align: top;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--jul-table-text);
+  background: var(--jul-cell-current, transparent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The read-only view's header cells are native <th>: drop the browser's bold and centering, so they look like the
+ * editor's. No specificity, so any host or sticky-header rule still wins. */
+:where(th[data-type="tableCell"]) { font-weight: inherit; text-align: inherit; }
+
+/* A row has no box of its own, so an empty item in its grid row holds a set height. It works for a row fully covered by
+ * merged cells too, and the row still grows with its content. */
+[data-type="tableRow"][style*="--jul-row-height"]::after {
+  content: "";
+  grid-row: var(--jul-row);
+  grid-column: 1;
+  min-height: var(--jul-row-height);
+  pointer-events: none;
+}
+
+/* ---- row numbers: computed by the view (data-jul-editor-row-number), drawn here as a placed grid item ---- */
+[data-type="table"][data-jul-editor-row-numbers] [data-type="tableRow"]::before {
+  display: block;
+  grid-row-start: var(--jul-row);
+  grid-row-end: span 1;
+  grid-column-start: 1;
+  grid-column-end: span 1;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  text-align: right;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--jul-table-muted);
+  background: var(--jul-table-head);
+  border-right: 1px solid var(--jul-table-line);
+  border-bottom: 1px solid var(--jul-table-line);
+  font-variant-numeric: tabular-nums;
+  content: attr(data-jul-editor-row-number);
+}
+
+/* ---- sticky header row and first column (also with row numbers). The header row is marked by an attribute, because
+ * the read-only view's :first-child would also match the first body row (thead and tbody). ---- */
+[data-type="table"][data-jul-editor-sticky-header] :is([data-jul-editor-header-row] > [data-type="tableCell"], [data-jul-editor-header-row] > [data-jul-editor-children] > [data-type="tableCell"]) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-weight: 600;
+  background: var(--jul-cell-current, var(--jul-table-head));
+}
+[data-type="table"][data-jul-editor-sticky-header][data-jul-editor-row-numbers] [data-jul-editor-header-row]::before {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+[data-type="table"][data-jul-editor-sticky-first-column] [data-type="tableCell"][data-jul-editor-first-column] {
+  position: sticky;
+  left: calc(var(--jul-table-offset, 0) * var(--jul-table-number-width));
+  z-index: 1;
+  background: var(--jul-cell-current, var(--jul-table-surface));
+}
+[data-type="table"][data-jul-editor-sticky-first-column] [data-type="tableRow"]::before {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+[data-type="table"][data-jul-editor-sticky-header][data-jul-editor-sticky-first-column] :is([data-jul-editor-header-row] > [data-type="tableCell"][data-jul-editor-first-column], [data-jul-editor-header-row] > [data-jul-editor-children] > [data-type="tableCell"][data-jul-editor-first-column]) {
+  z-index: 3;
+}
+
+/* ---- column resize handles and guide line (see table-resize.tsx) ---- */
+.jul-table-resize-handle {
+  position: fixed;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+/* A short grip at the top of each edge marks the handle; the full guide shows on hover and focus. */
+.jul-table-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 18px;
+  margin-left: -1px;
+  background: var(--jul-table-accent);
+  opacity: 0.7;
+}
+.jul-table-resize-handle:hover::after,
+.jul-table-resize-handle:focus-visible::after {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  opacity: 1;
+}
+.jul-table-resize-handle:focus-visible {
+  outline: 2px solid var(--jul-table-accent);
+  outline-offset: 0;
+}
+.jul-table-resize-guide {
+  position: fixed;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--jul-table-accent);
+  pointer-events: none;
+}

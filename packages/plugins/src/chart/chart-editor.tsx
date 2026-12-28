@@ -244,8 +244,8 @@ export function ChartEditor({ kind, source, range, x, y, ys, columns, yColumns, 
       </select>
     </label>
   );
-  const noColumns = t("No columns available", "선택할 열이 없습니다");
-  const noNumeric = t("No numeric columns available", "선택할 숫자 열이 없습니다");
+  const noColumns = t("No columns available", "선택할 열이 없어요");
+  const noNumeric = t("No numeric columns available", "선택할 숫자 열이 없어요");
 
   return (
     <div data-jul-editor-plugin="chart-editor" className="jul-editor-chart-editor">
@@ -324,7 +324,7 @@ export function ChartEditor({ kind, source, range, x, y, ys, columns, yColumns, 
           onChange={(e: ChangeEvent<HTMLInputElement>) => updateProps({ source: { ...source, viewId: e.target.value } })}
         />}
         {preview.error && <div role="alert" data-testid="jul-editor-chart-error" className="jul-editor-chart-editor__error">
-          {t("Could not parse data: ", "데이터를 해석할 수 없습니다: ")}{preview.error}
+          {t("Could not parse data: ", "데이터를 해석할 수 없어요: ")}{preview.error}
         </div>}
         {!preview.error && preview.columns.length > 0 && <div data-testid="jul-editor-chart-preview" className="jul-editor-chart-editor__preview">
           {preview.columns.map((c, i) => <span key={`${c}-${i}`} className="jul-editor-chart-editor__chip">

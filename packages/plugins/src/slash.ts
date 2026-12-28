@@ -14,12 +14,15 @@ import { tocSlashItem } from "./toc/block.js";
 import { columnsSlashItems } from "./columns/block.js";
 
 export interface SlashItem {
+  /** Distinguishes items that insert the same block type. Stable key a host uses to override this item's title or keywords (see `localizeSlashItems`). */
+  id: string;
   /** The block type this item inserts -- must match a key of `pluginRenderers`. */
   type: string;
   title: string;
   /** Includes Korean synonyms so a Korean IME query still matches. */
   keywords: string[];
-  create: () => Block;
+  /** Creates a new block with localized sample content where available. */
+  create: (locale?: "en" | "ko") => Block;
   /** `@jul-editor/react` label key that localizes `title` (e.g. "slashChart"). */
   labelKey?: string;
 }

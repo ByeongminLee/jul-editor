@@ -28,3 +28,7 @@ Menus without children render a minimal default; pass a render function for full
   )}
 </Editor.BubbleMenu>
 ```
+
+## Custom controls
+
+From a component inside `<Editor>`, `useCommands()` gives `toggleMark(type)`, `setMark({ type, attrs })`, `unsetMark(types)`, `setTextAlign("left" | "center" | "right" | "justify")`, and `setLink(href, text?)`. They act on the selection, or on the next typed text at a caret. `useEditor()?.openSuggestion("/")` opens the slash menu from a button. Call `preventDefault()` in `onMouseDown` so the button does not take the selection.

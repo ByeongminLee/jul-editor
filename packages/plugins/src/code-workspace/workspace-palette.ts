@@ -1,0 +1,16 @@
+export const WORKSPACE_PALETTE = {
+  background: "light-dark(#fff, #161618)",
+  sidebar: "light-dark(#f6f5f3, #202023)",
+  foreground: "light-dark(#252425, #eeeae4)",
+  muted: "light-dark(#655f5b, #aaa6a1)",
+  border: "light-dark(#dcd9d5, #39383b)",
+  accent: "light-dark(#a4490a, #ff9a57)",
+  added: "light-dark(#266b41, #72d69a)",
+  removed: "light-dark(#a43848, #f08e8e)",
+  keyword: "light-dark(#74349a, #dc8cf2)",
+  string: "light-dark(#237344, #79d49a)",
+  comment: "light-dark(#676772, #858f98)",
+  number: "light-dark(#a34811, #f0ab68)",
+  function: "light-dark(#176383, #69c5e7)",
+  type: "light-dark(#775a13, #e8c37e)",
+};

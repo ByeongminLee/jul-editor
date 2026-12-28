@@ -1,5 +1,11 @@
 Comment threads anchor to a text range or a block. The anchor is a `comment` mark on the text itself, so it moves with edits and survives copy and undo. Threads live behind a `CommentAdapter` that you implement against your own API. The plugin never does network or storage on its own.
 
+## Comment on the release date
+
+Select a few words, choose **Add comment**, then post a thread. You can reply or resolve it below.
+
+<Demo example="comments" />
+
 ```tsx
 import { commentMark, createMemoryCommentAdapter, AddCommentButton, CommentsPanel,
   CommentStyles, EditorCommentsProvider } from "@jul-editor/plugins/comments";
@@ -40,6 +46,35 @@ interface CommentAdapter {
 ## Controller without React
 
 `createCommentsController({ editor, adapter, author })` exposes `beginDraft`, `submitDraft`, `addComment`, `reply`, `editComment`, `deleteThread`, `resolve`, and `getState` / `subscribe`. The helpers `addCommentMark`, `findCommentRanges`, and `threadIdsAtPoint` work directly on the store. `filterThreads` implements the open / resolved filter.
+
+## Read-only readers can comment
+
+Set `markMode="server"` on `CommentsProvider` (or `EditorCommentsProvider`) when readers may only read. The controller then never changes the document. The host server writes the mark instead, and the reader gets it through `editor.applyRemote`, which is not an undo step for the reader. The default `markMode` is `"client"`, which is the behaviour above.
+
+<Demo example="comments-readonly" />
+
+```ts
+import { commentMarkOps, removeCommentMarkOps } from "@jul-editor/plugins/comments/server";
+
+// createThread: the anchor carries the quote and the selection's ranges
+const ops = commentMarkOps(store, registry, thread.anchor, thread.id); // Op[] | null
+if (ops) send(ops); // the reader: editor.applyRemote(ops)
+
+// deleteThread
+send(removeCommentMarkOps(store, thread.id));
+```
+
+`commentMarkOps` takes the server's own copy of the document. It places the mark where the quote is when the text under `ranges` still matches. If the text moved inside a single block and the quote appears once there, it marks that place. In every other case, including an edited sentence, a repeated quote, or any malformed anchor, it returns `null`, and the thread stays a quote-only thread. It never throws.
+
+`commentAnchorOfSelection(store, registry, selection)` builds the anchor when you have your own comment form, and `withoutComments(doc, registry)` returns a copy without comment marks for a public page or an export.
+
+The server must:
+
+- take the author of a new thread from its session. The author the client sends is data that the client controls, so ignore it.
+- apply the ops to its own copy of the document, then send them to the readers.
+- treat `anchor` as untrusted input. Passing it straight to `commentMarkOps` is safe, and a rejected anchor gives `null`.
+
+If `createThread` fails, the draft stays open with its text, and the panel shows an error so the reader can retry.
 
 ## Limits
 

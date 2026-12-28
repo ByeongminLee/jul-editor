@@ -62,3 +62,9 @@ describe("fromJSON / toJSON", () => {
     expect(JSON.parse(json)).toEqual(doc);
   });
 });
+
+it("rejects invalid versions before migration", () => {
+  for (const version of [-1, 0.5, NaN, Infinity, "0", null]) {
+    expect(() => migrate({ version, blocks: [] } as Doc)).toThrow(/version/i);
+  }
+});

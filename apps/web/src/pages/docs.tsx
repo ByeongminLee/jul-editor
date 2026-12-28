@@ -120,7 +120,7 @@ function DocsArticle({ page, onRedirect }: { page: DocPage; onRedirect?: (path: 
         <div className="mdx-doc-breadcrumb"><span>{t("Docs", "문서")}</span><span aria-hidden="true">/</span><span>{groups.find((group) => group.pages.includes(page))?.[locale]}</span></div>
         <article id={page.id} className="mdx-doc-article">
           <header className="mdx-doc-header">
-            <div><span className="mdx-doc-eyebrow">JulEditor / {page.path.slice("/docs/".length)}</span><h1>{headingTitle}</h1></div>
+            <h1>{headingTitle}</h1>
             <button className="docs-copy-page" type="button" onClick={copyPage} disabled={!contentReady}>{copyState === "done" ? <Check size={15} /> : <Copy size={15} />}{copyState === "done" ? t("Copied", "복사됨") : copyState === "error" ? t("Copy failed. Try again", "복사 실패. 다시 시도하세요") : t("Copy page", "페이지 내용 복사")}</button>
           </header>
           <div className="mdx-doc-content"><DemoSlotsProvider key={page.path}><Suspense fallback={<div className="page-loading" role="status">{t("Opening the guide…", "문서를 여는 중…")}</div>}><Content components={mdxComponents} /><ReadySignal onReady={() => setReadyPath(modulePath)} /></Suspense></DemoSlotsProvider></div>

@@ -4,8 +4,8 @@
 // (editor.registerKeymap: highest priority wins, checked before the built-in
 // entry), so pressing Mod+K opens THIS popover instead. Unmounting the hook
 // (registerKeymap's own returned cleanup) restores the built-in behavior.
-import { orderPoints, contentLength, inlineLength, isText, nextBlockInPreOrder, normalizeLinkHref, sanitizeUrl, sliceContent } from "@jul-editor/core";
-import type { Editor as CoreEditor, Inline } from "@jul-editor/core";
+import { linkAt, normalizeLinkHref, sanitizeUrl, sliceContent } from "@jul-editor/core";
+import type { Editor as CoreEditor, TextInline } from "@jul-editor/core";
 import { useCallback, useEffect, useState } from "react";
 import { useEditor } from "./hooks.js";
 
@@ -19,102 +19,22 @@ export interface UseLinkEditorResult {
    * href (if any). Also callable directly (e.g. from a toolbar button), not
    * just via Mod+K. */
   openEditor(): void;
-  /** Applies `href` (through normalizeLinkHref, so a bare "example.com"
-   * becomes "https://example.com", then sanitizeUrl) to the current selection and
-   * closes the popover. An empty/whitespace-only href removes the link
-   * instead (same convention as editorcn's own link control). A rejected
-   * scheme leaves the popover open (nothing applied). */
-  apply(href: string): void;
+  /** Link the selection, edit the current link or insert `text` (default: trimmed URL).
+   * A blank URL unlinks. An unsafe URL keeps the popover open. */
+  apply(href: string, text?: string): void;
   /** Removes the link mark from the current selection and closes. */
   remove(): void;
   /** Closes without applying anything. */
   close(): void;
 }
 
-function currentLinkHref(editor: CoreEditor): string {
-  const link = editor.getActiveMarks().find((m) => m.type === "link");
-  return link ? String(link.attrs?.href ?? "") : "";
-}
-
-/** A collapsed caret has no [from,to) of its own to overlap -- if it
- * sits inside (or exactly between two runs of) an existing link, expand to
- * that link's whole contiguous same-href run instead, so apply()/remove()
- * actually act on the link the popover was seeded from (openEditor's own
- * `currentLinkHref`) rather than silently no-oping. */
-function collapsedLinkExpand(content: Inline[], offset: number): { from: number; to: number } | null {
-  const runs: { from: number; to: number; href: string | null }[] = [];
-  let pos = 0;
-  for (const inl of content) {
-    const len = inlineLength(inl);
-    const href = isText(inl) ? ((inl.marks ?? []).find((m) => m.type === "link")?.attrs?.href as string | undefined) ?? null : null;
-    runs.push({ from: pos, to: pos + len, href });
-    pos += len;
-  }
-  // Prefer a run the caret is strictly inside; else one ending exactly at the
-  // caret (caret right after a link); else one starting exactly at it.
-  let idx = runs.findIndex((r) => r.href !== null && offset > r.from && offset < r.to);
-  if (idx === -1) idx = runs.findIndex((r) => r.href !== null && r.to === offset);
-  if (idx === -1) idx = runs.findIndex((r) => r.href !== null && r.from === offset);
-  if (idx === -1) return null;
-  const href = runs[idx]!.href;
-  let from = runs[idx]!.from;
-  let to = runs[idx]!.to;
-  for (let i = idx - 1; i >= 0 && runs[i]!.href === href; i--) from = runs[i]!.from;
-  for (let i = idx + 1; i < runs.length && runs[i]!.href === href; i++) to = runs[i]!.to;
-  return { from, to };
-}
-
-/** Force-sets (`href` given) or removes (`href: null`) the `link` mark
- * across the current selection's overlapped runs -- NOT `commands.toggleMark`:
- * that toggles by mark TYPE only (view/marks.ts), so re-applying a DIFFERENT
- * href to an already-fully-linked selection would just remove the mark
- * instead of updating it. Mirrors useColorPicker.ts's own setColorMark (same
- * shape, one mark type) -- small enough that sharing it across two files
- * isn't worth a third module. */
-function setLinkMark(editor: CoreEditor, href: string | null): void {
-  const sel = editor.getState().selection;
-  if (!sel || sel.type !== "text") return;
-  const store = editor.getState().store;
-  const [start, end] = orderPoints(store, sel.anchor, sel.focus);
-
-  let ranges: { blockId: string; from: number; to: number }[];
-  if (start.blockId === end.blockId && start.offset === end.offset) {
-    const content = store.records.get(start.blockId)?.content ?? [];
-    const expanded = collapsedLinkExpand(content, start.offset);
-    if (!expanded) return;
-    ranges = [{ blockId: start.blockId, ...expanded }];
-  } else {
-    const blockIds: string[] = [start.blockId];
-    let cur: string | null = start.blockId;
-    while (cur !== end.blockId) {
-      cur = nextBlockInPreOrder(store, cur);
-      if (cur === null) break;
-      blockIds.push(cur);
-    }
-    ranges = blockIds.map((blockId) => {
-      const content = store.records.get(blockId)?.content ?? [];
-      const len = contentLength(content);
-      const from = blockId === start.blockId ? start.offset : 0;
-      const to = blockId === end.blockId ? end.offset : len;
-      return { blockId, from, to };
-    });
-  }
-
-  editor.update((tx) => {
-    let t = tx;
-    for (const { blockId, from, to } of ranges) {
-      if (from >= to) continue;
-      const content = store.records.get(blockId)?.content ?? [];
-      const next = sliceContent(content, from, to).map((inl) => {
-        if (!isText(inl)) return inl;
-        const marks = (inl.marks ?? []).filter((m) => m.type !== "link");
-        if (href) marks.push({ type: "link", attrs: { href } });
-        return marks.length ? { ...inl, marks } : { type: "text" as const, text: inl.text };
-      });
-      t = t.replaceContent(blockId, from, to, next);
-    }
-    return t;
-  });
+function caretLink(editor: CoreEditor) {
+  const { store, selection } = editor.getState();
+  if (selection?.type !== "text") return;
+  const { anchor, focus } = selection;
+  if (anchor.blockId !== focus.blockId || anchor.offset !== focus.offset) return;
+  const span = linkAt(store.records.get(anchor.blockId)?.content ?? [], anchor.offset);
+  return span && { ...span, blockId: anchor.blockId };
 }
 
 export function useLinkEditor(): UseLinkEditorResult {
@@ -125,7 +45,8 @@ export function useLinkEditor(): UseLinkEditorResult {
 
   const openEditor = useCallback(() => {
     if (!editor) return;
-    setHref(currentLinkHref(editor));
+    const link = caretLink(editor);
+    setHref(link === undefined ? String(editor.getActiveMarks().find(m => m.type === "link")?.attrs?.href ?? "") : link?.href ?? "");
     setRect(editor.getSelectionRect() ?? editor.getCaretRect());
     setOpen(true);
   }, [editor]);
@@ -147,28 +68,32 @@ export function useLinkEditor(): UseLinkEditorResult {
     );
   }, [editor, openEditor]);
 
-  const apply = useCallback(
-    (nextHref: string) => {
-      if (!editor) return;
-      const trimmed = nextHref.trim();
-      if (!trimmed) {
-        setLinkMark(editor, null);
-        setOpen(false);
-        return;
-      }
-      // "example.com" -> "https://example.com": a bare domain is never meant as a relative URL.
-      const cleaned = sanitizeUrl(normalizeLinkHref(trimmed), "link");
-      if (cleaned === null) return; // rejected scheme -- popover stays open
-      setLinkMark(editor, cleaned);
-      setOpen(false);
-    },
-    [editor],
-  );
-
   const remove = useCallback(() => {
-    if (editor) setLinkMark(editor, null);
+    if (!editor) return;
+    const link = caretLink(editor);
+    if (link) {
+      const { blockId, from, to } = link;
+      const runs = sliceContent(editor.getState().store.records.get(blockId)?.content ?? [], from, to);
+      editor.update(tx => {
+        // the stored mark, whole: a link may carry more than its href
+        for (const run of runs) for (const mark of (run as TextInline).marks ?? []) if (mark.type === "link") tx.setMark(blockId, from, to, mark, false);
+        return tx;
+      });
+    } else if (link === undefined) editor.commands.unsetMark("link");
     setOpen(false);
   }, [editor]);
+
+  const apply = useCallback(
+    (nextHref: string, text?: string) => {
+      if (!editor) return;
+      const trimmed = nextHref.trim();
+      if (!trimmed) return remove();
+      if (!sanitizeUrl(normalizeLinkHref(trimmed), "link")) return;
+      editor.commands.setLink(trimmed, text);
+      setOpen(false);
+    },
+    [editor, remove],
+  );
 
   const close = useCallback(() => setOpen(false), []);
 

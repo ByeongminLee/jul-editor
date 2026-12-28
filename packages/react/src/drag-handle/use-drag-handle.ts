@@ -14,113 +14,22 @@
 // Hover tracking uses pointermove; the selected block id is subscribed to so
 // keyboard users can reach the handle before any pointer activity. The
 // selector stays equal while typing in the same block, avoiding rerenders.
-import type { Editor as CoreEditor, Store } from "@jul-editor/core";
-import { cellPosition, comparePreOrder, resolveMoveTarget } from "@jul-editor/core";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useEditor, useEditorState } from "../hooks.js";
+import { useEditor, useEditorState, useReadOnly } from "../hooks.js";
 import { LabelsContext, useEditorContext } from "../context.js";
-import { computeDropTarget, dropIndicatorRect as computeIndicatorRect } from "./drop-target.js";
-import type { DropTarget } from "./drop-target.js";
+import { dropIndicatorRect as computeIndicatorRect } from "./drop-target.js";
+import type { DragHandleProps, DragIndicatorRect, DragState, UseDragHandleResult } from "./types.js";
+import { HANDLE_GUTTER_PX, blockHandleIsVisible, dragIdsFor, menuOpen, movePreservingOrder, pointerDropTarget, refocusEditor, selectedHandleBlock } from "./helpers.js";
 
 export type { DropTarget, MoveBlockPlacement } from "./drop-target.js";
-
-interface DragState {
-  mode: "pointer" | "keyboard";
-  /** Doc-order ids being moved together (a multi-block selection drags as a
-   * set, "in order"). */
-  ids: string[];
-  /** Only ever set in pointer mode (a live preview before the drop commits);
-   * keyboard mode commits each arrow step immediately instead, same as core's
-   * own Mod+Shift+Arrow. */
-  dropTarget: DropTarget | null;
-  /** Keyboard mode only: how many arrow-step moves have committed so far in
-   * this pick-up -- Escape undoes exactly this many. */
-  steps: number;
-}
-
-export interface DragHandleProps {
-  tabIndex: 0;
-  role: "button";
-  "aria-roledescription": "drag handle";
-  "aria-pressed": boolean;
-  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
-  onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
-  /** Spread it onto the handle element. A handle rendered conditionally (on `blockId`/`rect`) can be unmounted and re-created
-   * by the re-render a keyboard move causes; the replacement takes focus back so Space/Arrow keep driving the move. */
-  ref: (el: HTMLElement | null) => void;
-  /** Focusing the handle must not clear a block selection (core clears it when focus leaves the editor). */
-  "data-jul-editor-keep-selection": "";
-  /** Marks the handle as editor UI, so the hook treats a pointerdown / hover on it as "still in the
-   * editor" even when the handle is rendered outside the `<Editor.Content>` parent container. */
-  "data-jul-editor-drag-handle": "";
-}
-
-export interface DragIndicatorRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-export interface UseDragHandleResult {
-  /** The block the handle is currently attached to: hovered, or (while
-   * dragging) the first of the moving set. Null when nothing is hovered. */
-  blockId: string | null;
-  rect: DOMRect | null;
-  dragging: boolean;
-  dropTarget: DropTarget | null;
-  dropIndicatorRect: DragIndicatorRect | null;
-  /** ARIA live-region text -- render it into a `role="status"`/
-   * `aria-live="polite"` element (this hook has no markup of its own). */
-  announcement: string;
-  getHandleProps(): DragHandleProps;
-}
-
-function blockHandleIsVisible(rect: DOMRect, root: HTMLElement | null): boolean {
-  if (typeof window === "undefined") return false;
-  const rootRect = root?.getBoundingClientRect();
-  // The handle is fixed-position and 24px high. A selected block can remain
-  // in editor state after its canvas has scrolled out of view.
-  const handleTop = rect.top + 3;
-  if (rootRect?.height && (handleTop < rootRect.top || handleTop + 24 > rootRect.bottom)) return false;
-  // Keep the initial handle in the tab order even when the editor starts
-  // below the fold. Once the page scrolls, hide blocks outside the viewport.
-  return window.scrollY === 0 || (handleTop >= 0 && handleTop + 24 <= window.innerHeight);
-}
-
-function orderIdsByDoc(store: Store, ids: string[]): string[] {
-  return [...ids].sort((a, b) => comparePreOrder(store, a, b));
-}
-
-/** Moves every id in `ids` (already in doc order) to land consecutively at
- * `target`, in order, as ONE undo step -- see core's `Editor.moveBlocksTo`
- * (a multi-block drag used to chain one `moveBlockTo` commit
- * per id, so undoing a 3-block move took 3 undos; batched into a single
- * transaction in core now). */
-function movePreservingOrder(editor: CoreEditor, ids: string[], target: DropTarget): void {
-  editor.moveBlocksTo(ids, target);
-}
-
-/** Moves focus from the handle back into the editor root, re-applying the model selection (a bare focus() may drop the
- * caret at the root's start). Skipped when focus already moved elsewhere during the drag. */
-function refocusEditor(editor: CoreEditor, handle: HTMLElement): void {
-  const root = editor.getRoot();
-  const active = root.ownerDocument.activeElement;
-  if (active !== handle && active !== root.ownerDocument.body && active !== null) return;
-  const selection = editor.getState().selection;
-  root.focus({ preventScroll: true });
-  if (selection) editor.update((tx) => tx.setSelection(selection));
-}
+export type { DragHandleProps, DragIndicatorRect, UseDragHandleResult } from "./types.js";
 
 export function useDragHandle(): UseDragHandleResult {
   const editor = useEditor();
   const { registry, rootRef } = useEditorContext("useDragHandle");
-  const selectedBlock = useEditorState((state) => {
-    const selection = state.selection;
-    const id = selection ? (selection.type === "text" ? selection.anchor.blockId : selection.type === "block" ? selection.ids[0] : selection.tableId) : state.store.rootIds[0];
-    return { id: id && state.store.records.get(id)?.type === "tableCell" ? (cellPosition(state.store, id)?.tableId ?? id) : (id ?? null), active: !!selection };
-  }, (a, b) => a.id === b.id && a.active === b.active);
+  const readOnly = useReadOnly();
+  const selectedBlock = useEditorState(selectedHandleBlock, (a, b) => a.id === b.id && a.active === b.active);
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -134,11 +43,15 @@ export function useDragHandle(): UseDragHandleResult {
   const dragRef = useRef(dragState);
   dragRef.current = dragState;
 
-  const candidateBlockId = dragState ? dragState.ids[0]! : controlsVisible ? (hover?.id ?? selectedBlock.id) : null;
-  const candidateRect = candidateBlockId ? (editor?.getBlockRect(candidateBlockId) ?? null) : null;
-  const rect = candidateRect && (dragState || blockHandleIsVisible(candidateRect, rootRef.current)) ? candidateRect : null;
+  const handleElRef = useRef<HTMLElement | null>(null);
+  const blockIdRef = useRef<string | null>(null);
+  const expanded = menuOpen(handleElRef.current);
+  const visibleId = controlsVisible ? (hover?.id ?? selectedBlock.id) : null;
+  const candidateBlockId = dragState?.ids[0] ?? (expanded ? blockIdRef.current : visibleId);
+  const exists = useEditorState(state => !!candidateBlockId && state.store.records.has(candidateBlockId));
+  const candidateRect = candidateBlockId && exists ? (editor?.getBlockRect(candidateBlockId) ?? null) : null;
+  const rect = candidateRect && (dragState || expanded || blockHandleIsVisible(candidateRect, rootRef.current)) ? candidateRect : null;
   const blockId = rect ? candidateBlockId : null;
-  const blockIdRef = useRef(blockId);
   blockIdRef.current = blockId;
 
   const labels = useContext(LabelsContext);
@@ -167,7 +80,7 @@ export function useDragHandle(): UseDragHandleResult {
       raf = requestAnimationFrame(() => {
         raf = 0;
         const ed = editorRef.current;
-        if (!ed) return;
+        if (!ed || menuOpen(handleElRef.current)) return;
         const hit = ed.getBlockAtPoint(e.clientX, e.clientY);
         if (hit) {
           hasEnteredEditorRef.current = true;
@@ -178,17 +91,17 @@ export function useDragHandle(): UseDragHandleResult {
     }
     const isHandle = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest("[data-jul-editor-drag-handle]");
     function onDocumentMove(e: PointerEvent): void {
-      if (dragRef.current || !hasEnteredEditorRef.current || frame.contains(e.target as Node) || isHandle(e.target)) return;
+      if (dragRef.current || menuOpen(handleElRef.current) || !hasEnteredEditorRef.current || frame.contains(e.target as Node) || isHandle(e.target)) return;
       const bounds = root!.getBoundingClientRect();
       // A short gutter connects block text to its fixed handle; pointerleave
       // on the editable root itself would dismiss the handle mid-transit.
-      if (bounds.width && e.clientX >= bounds.left - 64 && e.clientX <= bounds.right && e.clientY >= bounds.top && e.clientY <= bounds.bottom) return;
+      if (bounds.width && e.clientX >= bounds.left - HANDLE_GUTTER_PX && e.clientX <= bounds.right && e.clientY >= bounds.top && e.clientY <= bounds.bottom) return;
       cancelPendingHover();
       setHover(null);
       setControlsVisible(false);
     }
     function onFocusOrDown(e: Event): void {
-      if (dragRef.current) return;
+      if (dragRef.current || menuOpen(handleElRef.current)) return;
       const inside = frame.contains(e.target as Node) || isHandle(e.target);
       if (inside) hasEnteredEditorRef.current = true;
       if (!hasEnteredEditorRef.current) return;
@@ -200,7 +113,7 @@ export function useDragHandle(): UseDragHandleResult {
     }
     function onViewportChange(): void {
       setViewportVersion((version) => version + 1);
-      if (!dragRef.current) setHover(null);
+      if (!dragRef.current && !menuOpen(handleElRef.current)) setHover(null);
     }
     root.addEventListener("pointermove", onMove);
     document.addEventListener("pointermove", onDocumentMove);
@@ -223,32 +136,29 @@ export function useDragHandle(): UseDragHandleResult {
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const ed = editorRef.current;
     const id = blockIdRef.current;
-    if (!ed || !id) return;
+    if (!ed || !id || e.button !== 0 || menuOpen(e.currentTarget)) return;
     e.preventDefault();
     const el = e.currentTarget;
     const pointerId = e.pointerId;
-    el.setPointerCapture(pointerId);
+    el.setPointerCapture?.(pointerId);
     el.focus();
 
-    const sel = ed.getState().selection;
-    const ids = sel?.type === "block" && sel.ids.includes(id) ? orderIdsByDoc(ed.getState().store, sel.ids) : [id];
-    const next: DragState = { mode: "pointer", ids, dropTarget: null, steps: 0 };
-    dragRef.current = next;
-    setDragState(next);
-    setAnnouncement(ids.length > 1 ? labels.dragPickedUpMultiple.replace("{count}", String(ids.length)) : labels.dragPickedUp);
+    const ids = dragIdsFor(ed, id);
+    const { clientX, clientY } = e;
+    let started = false;
 
     function onMove(ev: PointerEvent): void {
       const current = editorRef.current;
       if (!current) return;
-      const hit = current.getBlockAtPoint(ev.clientX, ev.clientY);
-      const candidate = hit && !ids.includes(hit.id) ? computeDropTarget(hit.id, hit.rect, ev.clientX, ev.clientY) : null;
-      const store = current.getState().store;
-      const valid = (target: DropTarget) => ids.every((id) => resolveMoveTarget(store, registry, id, target));
-      let target = candidate && valid(candidate) ? candidate : null;
-      if (!target && candidate?.placement === "child" && hit) {
-        const sibling = computeDropTarget(hit.id, hit.rect, hit.rect.left, ev.clientY);
-        if (valid(sibling)) target = sibling;
+      if (!started) {
+        if (Math.hypot(ev.clientX - clientX, ev.clientY - clientY) < 4) return;
+        started = true;
+        const initial: DragState = { mode: "pointer", ids, dropTarget: null, steps: 0 };
+        dragRef.current = initial;
+        setDragState(initial);
+        setAnnouncement(ids.length > 1 ? labels.dragPickedUpMultiple.replace("{count}", String(ids.length)) : labels.dragPickedUp);
       }
+      const target = pointerDropTarget(current, registry, ids, ev.clientX, ev.clientY);
       const state = dragRef.current;
       if (!state || state.mode !== "pointer") return;
       if (state.dropTarget?.targetId === target?.targetId && state.dropTarget?.placement === target?.placement) return;
@@ -259,7 +169,8 @@ export function useDragHandle(): UseDragHandleResult {
     function finish(commit: boolean): void {
       if (pointerCleanupRef.current === detach) pointerCleanupRef.current = null;
       detach();
-      if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+      if (el.hasPointerCapture?.(pointerId)) el.releasePointerCapture(pointerId);
+      if (!started) return;
       const finalTarget = dragRef.current?.dropTarget ?? null;
       dragRef.current = null;
       setDragState(null);
@@ -310,6 +221,7 @@ export function useDragHandle(): UseDragHandleResult {
     const ed = editorRef.current;
     const current = dragRef.current;
 
+    if (!current && menuOpen(e.currentTarget)) return;
     if (e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       if (current?.mode === "keyboard") {
@@ -320,8 +232,7 @@ export function useDragHandle(): UseDragHandleResult {
       }
       const id = blockIdRef.current;
       if (!ed || !id) return;
-      const sel = ed.getState().selection;
-      const ids = sel?.type === "block" && sel.ids.includes(id) ? orderIdsByDoc(ed.getState().store, sel.ids) : [id];
+      const ids = dragIdsFor(ed, id);
       const next: DragState = { mode: "keyboard", ids, dropTarget: null, steps: 0 };
       dragRef.current = next;
       setDragState(next);
@@ -371,7 +282,6 @@ export function useDragHandle(): UseDragHandleResult {
   // replacement is a new element, so focus (and the Space/Arrow flow) would be lost; remember that the focused handle
   // went away mid keyboard move and focus the next handle that mounts.
   const refocusRef = useRef(false);
-  const handleElRef = useRef<HTMLElement | null>(null);
   const handleRef = useCallback((el: HTMLElement | null) => {
     const prev = handleElRef.current;
     if (!el) {
@@ -392,7 +302,7 @@ export function useDragHandle(): UseDragHandleResult {
     (): DragHandleProps => ({
       tabIndex: 0,
       role: "button",
-      "aria-roledescription": "drag handle",
+      "aria-roledescription": labels.dragHandle ?? "drag handle",
       "aria-pressed": dragState !== null,
       onPointerDown,
       onKeyDown,
@@ -400,13 +310,16 @@ export function useDragHandle(): UseDragHandleResult {
       "data-jul-editor-keep-selection": "",
       "data-jul-editor-drag-handle": "",
     }),
-    [dragState, onPointerDown, onKeyDown, handleRef],
+    [dragState, onPointerDown, onKeyDown, handleRef, labels.dragHandle],
   );
 
   const dropTarget = dragState?.dropTarget ?? null;
 
   const targetRect = dropTarget ? editor?.getBlockRect(dropTarget.targetId) : null;
   const indicatorRect: DragIndicatorRect | null = targetRect && dropTarget ? computeIndicatorRect(targetRect, dropTarget.placement) : null;
+
+  // Read-only: no handle is anchored and nothing can be dragged (moveBlockTo is refused anyway).
+  if (readOnly) return { blockId: null, rect: null, dragging: false, dropTarget: null, dropIndicatorRect: null, announcement: "", getHandleProps };
 
   return {
     blockId,

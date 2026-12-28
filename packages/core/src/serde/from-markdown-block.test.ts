@@ -52,3 +52,28 @@ describe("BlockSpec.fromMarkdownBlock", () => {
     expect(fromMarkdown("[X]").doc.blocks[0]!.type).toBe("paragraph");
   });
 });
+
+it("builds following only on demand and caches it for a toggle", () => {
+  const toggle = defineBlock({
+    ...tag, type: "toggle",
+    fromMarkdownBlock(token, ctx) {
+      if (!token.raw.startsWith("<details>")) return null;
+      expect(Object.getOwnPropertyDescriptor(ctx, "following")?.get).toBeDefined();
+      const following = ctx.following;
+      expect(ctx.following).toBe(following);
+      const end = following.findIndex(t => t.raw.includes("</details>"));
+      return { blocks: [{ id: newId(), type: "toggle", props: {} }], consumed: end + 1 };
+    },
+  });
+  const registry = createRegistry({ blocks: [...coreBlocks, tag, toggle], inlines: coreInlines, marks: coreMarks });
+  const { doc } = fromMarkdown("<details>\n\na\n\nb\n\n</details>\n\n[X]", { registry });
+  expect(doc.blocks.slice(0, 2).map(b => b.type)).toEqual(["toggle", "tagged"]);
+});
+
+it("handles ten thousand ordinary paragraphs with a block hook", () => {
+  for (const count of [1000, 10000]) {
+    const start = performance.now();
+    expect(types("hello\n\n".repeat(count))).toHaveLength(count);
+    expect(performance.now() - start).toBeLessThan(1000);
+  }
+});

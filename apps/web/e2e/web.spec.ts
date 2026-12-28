@@ -35,6 +35,25 @@ test("home has the full editor toolbar and optional block commands", async ({ pa
   await expect(page.getByRole("option", { name: "Chart" })).toBeVisible();
 });
 
+test("brand actions and chart data keep their colors across themes", async ({ page }) => {
+  await page.goto("/");
+  const action = page.getByRole("link", { name: "Try the editor" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(13, 13, 13)");
+  await expect(action).toHaveCSS("background-color", "rgb(244, 119, 33)");
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(action).toHaveCSS("background-color", "rgb(244, 119, 33)");
+
+  await action.click();
+  const bars = page.locator("[data-id=demo-chart] .recharts-bar-rectangle path");
+  await expect(bars.first()).toBeVisible();
+  const colors = () => bars.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fill));
+  const lightColors = await colors();
+  expect(new Set(lightColors).size).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect.poll(colors).toEqual(lightColors);
+});
+
 test("home keeps chart and diagram rendering code on demand", async ({ page }) => {
   const requested: string[] = [];
   page.on("request", (request) => requested.push(request.url()));

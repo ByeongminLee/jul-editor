@@ -39,6 +39,7 @@ export const PAGE_BREAK_HTML = '<div data-jul-editor-type="pageBreak" style="bre
 export const createPageBreak = (): Block => ({ id: newId(), type: "pageBreak", props: {} });
 
 export const pageBreakSlashItem: SlashItem = {
+  id: "page-break",
   type: "pageBreak",
   title: "Page break",
   keywords: ["page-break", "pagebreak", "page", "break", "페이지", "페이지 나누기", "쪽 나누기"],

@@ -6,6 +6,9 @@ export { collectSlashItems, filterSlashItems, mergeSlashItems } from "./slash-it
 export type { SlashItem, SlashSpec } from "./slash-items.js";
 export { MentionMenu } from "./mention-menu.js";
 export type { MentionItem, MentionMenuProps, MentionMenuRenderArgs } from "./mention-menu.js";
+export { MentionChip } from "./mention-chip.js";
+export type { MentionChipProps } from "./mention-chip.js";
+export type { MentionKindSpec, MentionSearchResult, MentionChipState } from "./types.js";
 export { TagMenu } from "./tag-menu.js";
 export type { TagItem, TagMenuProps, TagMenuRenderArgs } from "./tag-menu.js";
 export { useSelectionRect } from "./use-selection-rect.js";

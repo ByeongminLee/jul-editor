@@ -22,7 +22,7 @@ export function ensureDecoration(els: BlockEls, block: Block, renderVoid: Render
   const el = document.createElement("div");
   el.setAttribute(DECORATION_ATTR, "");
   el.setAttribute("contenteditable", "false");
-  els.wrapper.appendChild(el);
+  els.wrapper.insertBefore(el, els.children ?? null);
   els.decorationEl = el;
   els.decorationDestroy = renderVoid(block, el) ?? undefined;
 }

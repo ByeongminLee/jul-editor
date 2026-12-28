@@ -1,9 +1,9 @@
-// Word-level coarsening of fast-diff ops (a light "cleanupSemantic" in the diff-match-patch sense).
-// fast-diff is character-level, so "teh" -> "The" comes out as three tiny hunks ("te" deleted, "T"
+// Word-level coarsening of character-level ops (a light "cleanupSemantic"-style pass).
+// The character diff is per character, so "teh" -> "The" comes out as three tiny hunks ("te" deleted, "T"
 // inserted, ...), each of which would get its own Accept / Reject control. This pass turns the op
 // list into hunks, grows every hunk to the nearest word boundaries and merges hunks that touch or
 // are separated only by a few separator characters, so one edited word (or phrase) is ONE
-// replacement. DOM-free; operates on the same [op, text] tuples fast-diff produces.
+// replacement. DOM-free; operates on the same [op, text] tuples the character diff engine produces.
 
 export type DiffOp = [-1 | 0 | 1, string];
 
@@ -45,13 +45,16 @@ export function wordifyOps(ops: readonly DiffOp[]): DiffOp[] {
   if (hunks.length === 0) return ops.map((o) => [o[0], o[1]] as DiffOp);
 
   // 1. grow each hunk outwards while its edge sits inside a word (neighbours in the equal region
-  //    are identical on both sides, so the old/new offsets move in lockstep)
-  for (const h of hunks) {
-    while (h.of > 0 && h.nf > 0 && isWord(oldS[h.of - 1]) && (isWord(oldS[h.of]) || isWord(newS[h.nf]))) {
+  //    are identical on both sides, so the old/new offsets move in lockstep). Growth stops at the
+  //    neighbouring hunk: past the equal region the two sides no longer line up.
+  for (const [i, h] of hunks.entries()) {
+    const min = hunks[i - 1]?.ot ?? 0;
+    const max = hunks[i + 1]?.of ?? oldS.length;
+    while (h.of > min && isWord(oldS[h.of - 1]) && (isWord(oldS[h.of]) || isWord(newS[h.nf]))) {
       h.of--;
       h.nf--;
     }
-    while (h.ot < oldS.length && h.nt < newS.length && isWord(oldS[h.ot]) && (isWord(oldS[h.ot - 1]) || isWord(newS[h.nt - 1]))) {
+    while (h.ot < max && isWord(oldS[h.ot]) && (isWord(oldS[h.ot - 1]) || isWord(newS[h.nt - 1]))) {
       h.ot++;
       h.nt++;
     }

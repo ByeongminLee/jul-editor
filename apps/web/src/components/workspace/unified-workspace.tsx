@@ -242,9 +242,9 @@ export function UnifiedWorkspace({ createDocument, createBaseline, variant = "pl
 
   return <section className="unified-workspace playground-panel" data-variant={variant} aria-label={t("Document workspace", "문서 작업 공간")}>
     <div className="window-top unified-window-top">
-      <span className="window-dots" aria-hidden="true"><i /><i /><i /></span>
+      <FileText className="workspace-file-icon" size={17} aria-hidden="true" />
       <strong>{shownFileName}</strong>
-      <span className="unified-window-actions"><span className="window-live" title={unapplied.length ? t(`Unapplied ${unapplied.map(formatLabel).join(", ")} source`, `적용 전 ${unapplied.map(formatLabel).join(", ")} 소스`) : undefined}><i /> {unapplied.length ? t("UNAPPLIED SOURCE", "적용 전 소스") : t("READY TO EDIT", "편집 가능")}</span><button className="workspace-action" type="button" onClick={reset}><RotateCcw size={15} /> {t("Restore sample", "예제 다시 불러오기")}</button></span>
+      <span className="unified-window-actions">{unapplied.length > 0 && <span className="window-live" title={t(`Unapplied ${unapplied.map(formatLabel).join(", ")} source`, `적용 전 ${unapplied.map(formatLabel).join(", ")} 소스`)}><i /> {t("Unapplied source", "적용 전 소스")}</span>}<button className="workspace-action" type="button" onClick={reset}><RotateCcw size={15} /> {t("Restore sample", "예제 다시 불러오기")}</button></span>
     </div>
     <div className="unified-view-tabs" role="tablist" aria-label={t("Document view", "문서 보기")} onKeyDown={handleTabKeyDown}>
       {views.map((item) => <button key={item} id={`${id}-${item}-tab`} type="button" role="tab" aria-selected={view === item} data-unapplied={isFormat(item) && drafts[locale][item] !== undefined ? "" : undefined} aria-controls={`${id}-${item === "editor" ? "editor" : item === "diff" ? "diff" : "source"}-panel`} tabIndex={view === item ? 0 : -1} onClick={() => selectView(item)}>{item === "editor" ? t("Editor", "에디터") : item === "diff" ? t("Diff", "비교") : item === "markdown" ? "Markdown" : item.toUpperCase()}</button>)}

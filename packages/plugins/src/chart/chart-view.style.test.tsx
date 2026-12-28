@@ -5,6 +5,19 @@ import { ChartView } from "./chart-view.js";
 
 afterEach(cleanup);
 
+it("allows a class to override chart text defaults", () => {
+  const view = render(<><style>{".custom { font-size: 17px; }"}</style>
+    <ChartView block={{ id: "chart", type: "chart", props: {} }} />
+  </>);
+  const chart = view.container.querySelector('[data-jul-editor-plugin="chart"]')!;
+  const tick = document.createElement("span");
+  tick.className = "recharts-text";
+  chart.append(tick);
+  expect(getComputedStyle(tick).fontSize).toBe("11px");
+  tick.classList.add("custom");
+  expect(getComputedStyle(tick).fontSize).toBe("17px");
+});
+
 it("accepts direct chart colors and Tailwind classes for its visual slots", () => {
   const view = render(<ChartView
     block={{ id: "chart", type: "chart", props: { kind: "bar", source: { type: "inline", csv: "" } } }}

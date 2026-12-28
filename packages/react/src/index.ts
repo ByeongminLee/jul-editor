@@ -5,17 +5,20 @@
 // headless hooks. See Editor.tsx/toolbar.tsx/hooks.ts for the pieces; this
 // file only assembles them.
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 
-export { EditorContent, EditorPlugin } from "./editor.js";
+export { EditorContent } from "./editor/content.js";
+export { EditorPlugin } from "./editor/plugin.js";
 export { EditorView } from "./editor-view.js";
 export type { EditorViewProps, ViewRendererProps } from "./editor-view.js";
 export { ImageView } from "./blocks/image-view.js";
 export { EmbedView } from "./blocks/embed-view.js";
 export { createCodeBlockRenderer } from "./blocks/code-block-view.js";
 export type { CodeLanguageOption } from "./blocks/code-block-view.js";
-export type { EditorProps, EditorContentProps, EditorPluginProps } from "./editor.js";
-export type { VoidRendererProps } from "./context.js";
+export type { EditorProps } from "./editor/editor-root.js";
+export type { EditorContentProps } from "./editor/content.js";
+export type { EditorPluginProps } from "./editor/plugin.js";
+export type { BundledViewProps, SharedRenderers, VoidRendererProps } from "./context.js";
 export { EN_LABELS, KO_LABELS, resolveLabels } from "./labels.js";
 export type { Labels, Locale } from "./labels.js";
 export {
@@ -38,7 +41,7 @@ export {
   EditorUndo,
 } from "./toolbar.js";
 export type { EditorToolbarProps, HeadingButtonProps, ToolbarButtonProps } from "./toolbar.js";
-export { useActiveMarks, useBlockType, useCanApplyMarks, useCommands, useEditor, useEditorState } from "./hooks.js";
+export { useActiveMarks, useBlockType, useCanApplyMarks, useCommands, useEditor, useEditorState, useReadOnly } from "./hooks.js";
 export { createAutosave, isDraftStale, restoreDraft, useAutosave } from "./autosave.js";
 export type { AutosaveHandle, AutosaveOptions, AutosaveStatus, DraftRecord, UseAutosaveResult } from "./autosave.js";
 export { renderInlineChars, renderPlainContent, toInlineChars } from "./inline-content.js";
@@ -77,10 +80,18 @@ export {
   MoveRowDown,
   MoveColumnLeft,
   MoveColumnRight,
+  ToggleRowNumbers,
+  ToggleStickyHeader,
+  ToggleStickyFirstColumn,
+  CellBackgroundButtons,
+  TableColumnResizer,
+  ResetColumnWidths,
+  CELL_BACKGROUND_FILLS,
+  CELL_BACKGROUND_TOKENS,
   useTableGridPicker,
   useTableHover,
 } from "./table";
-export type { TableState, InsertTableButtonProps, TableButtonProps, TableGridPicker, TableHoverHandle, TableHoverRect } from "./table";
+export type { TableState, InsertTableButtonProps, TableButtonProps, TableGridPicker, TableHoverHandle, TableHoverRect, CellBackgroundButtonsProps, CellBackgroundToken } from "./table";
 export type {
   OptionProps,
   SuggestionRange,
@@ -99,7 +110,12 @@ export type {
   TagMenuRenderArgs,
   BubbleMenuProps,
   BubbleMenuRenderArgs,
+  MentionKindSpec,
+  MentionSearchResult,
+  MentionChipState,
+  MentionChipProps,
 } from "./menus";
+export { MentionChip } from "./menus";
 export { resolveLabel } from "./plugin-menu.js";
 export type { BlockMenuPluginItem, LocalizedLabel, TurnIntoPluginItem } from "./plugin-menu.js";
 export { useTurnInto, TurnInto } from "./turn-into.js";
@@ -109,7 +125,9 @@ export type { UseLinkEditorResult } from "./use-link-editor.js";
 export { useColorPicker } from "./use-color-picker.js";
 export type { UseColorPickerOptions, UseColorPickerResult } from "./use-color-picker.js";
 
-import { Editor as EditorBase, EditorContent, EditorPlugin } from "./editor.js";
+import { Editor as EditorBase } from "./editor/editor-root.js";
+import { EditorContent } from "./editor/content.js";
+import { EditorPlugin } from "./editor/plugin.js";
 import { EditorView } from "./editor-view.js";
 import { defaultRenderers as embedDefaultRenderers } from "./blocks/embed-view.js";
 import { defaultRenderers as imageDefaultRenderers } from "./blocks/image-view.js";

@@ -40,7 +40,7 @@ export function IframeView({ block, editor, updateProps, readOnly, selected, loc
         {url ? (
           <a href={/^https?:\/\//i.test(url) ? url : undefined} target="_blank" rel="noopener noreferrer">{title || url}</a>
         ) : (
-          <span>{ko ? "URL이 없습니다" : "No URL"}</span>
+          <span>{ko ? "URL이 없어요" : "No URL"}</span>
         )}
       </div>
     );

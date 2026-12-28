@@ -34,7 +34,9 @@ export function SiteHeader({ path, menuOpen, onMenuOpenChange }: { path: string;
     const onPointerDown = (event: PointerEvent) => {
       if (!headerRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
-    const onScroll = () => setMenuOpen(false);
+    // The last event of an earlier scroll can arrive after the menu opens, so close only once the page moves from here.
+    const openedAt = window.scrollY;
+    const onScroll = () => { if (Math.abs(window.scrollY - openedAt) > 4) setMenuOpen(false); };
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("scroll", onScroll, { passive: true });

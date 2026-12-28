@@ -7,11 +7,11 @@ import "../../styles/code-workspace.css";
 
 const example: Doc = { version: 1, blocks: [
   { id: "workspace-demo", type: "codeWorkspace", props: {
-    title: "acme/components", showTree: true, showTabs: true, showLineNumbers: true,
+    title: "acme/components", pinnedPaths: ["src/Button.tsx", "src/theme.css"], showTree: true, showTabs: true, showLineNumbers: true,
     files: [
       { path: "src/Button.tsx", language: "typescript", code: "type Props = { label: string };\n\nexport function Button({ label }: Props) {\n  return <button className=\"primary\">{label}</button>;\n}", addedLines: [4] },
       { path: "src/Dialog.tsx", language: "typescript", code: "export function Dialog() {\n  return <section role=\"dialog\">New dialog</section>;\n}", addedLines: [2], removedLines: [3] },
-      { path: "src/theme.css", language: "css", code: ":root {\n  --accent: #f97316;\n  --radius: 8px;\n}" },
+      { path: "src/theme.css", language: "css", code: ":root {\n  --accent: #f47721;\n  --radius: 8px;\n}" },
     ],
   } },
 ] };

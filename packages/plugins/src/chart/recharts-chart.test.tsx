@@ -27,6 +27,16 @@ function control(editor: ReactNode, testId: string): ReactElement<ElementProps> 
 describe("chart kinds", () => {
   const base = { kind: "bar" as const, source: { type: "inline" as const, csv: "" }, range: null, x: "month", y: "visitors", columns: table.columns, yColumns: ["visitors"], updateProps: () => {} };
 
+  it("leaves chart text sizes to CSS", () => {
+    for (const kind of ["bar", "radar"] as const) {
+      const chart = RechartsChart({ kind, table, x: "month", y: "visitors" });
+      expect(JSON.stringify(chart)).not.toContain("fontSize");
+    }
+    const tip = ChartTooltipContent({ active: true, valueLabel: "Visitors", payload: [{ value: 2 }] });
+    expect(JSON.stringify(tip)).not.toContain("fontSize");
+    expect(JSON.stringify(tip)).not.toContain("--chart-tooltip-muted");
+  });
+
   it("offers all six chart types as an icon radio group", () => {
     const editor = ChartEditor(base);
     const radios = elements(editor).filter((element) => (element.props as { role?: string }).role === "radio" && String(element.props["data-testid"]).startsWith("jul-editor-chart-kind-"));
@@ -104,8 +114,8 @@ describe("chart kinds", () => {
     const labels = elements(editor).map((element) => element.props["aria-label"]).filter(Boolean);
     expect(labels).toEqual(expect.arrayContaining(["차트 종류", "데이터 소스", "데이터 형식", "범주 열", "값 열", "차트 CSV 데이터", "데이터 범위"]));
     expect(JSON.stringify(editor)).toContain("차트 설정");
-    expect(JSON.stringify(editor)).toContain("선택할 열이 없습니다");
-    expect(JSON.stringify(editor)).toContain("선택할 숫자 열이 없습니다");
+    expect(JSON.stringify(editor)).toContain("선택할 열이 없어요");
+    expect(JSON.stringify(editor)).toContain("선택할 숫자 열이 없어요");
   });
 
   it("switches inline CSV/JSON and edits JSON without losing the CSV draft", () => {

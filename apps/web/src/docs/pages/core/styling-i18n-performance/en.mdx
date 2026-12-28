@@ -1,5 +1,17 @@
 The core and React controls ship without a visual theme or icon package. The showcase styles come from that site's own CSS. Style JulEditor with Tailwind classes on components, host CSS against stable `data-jul-editor-*` hooks, or both. Visual plugins keep small usable fallback styles; their class slots and color props remain available to the host.
 
+## Code and diff palettes
+
+Use `JulThemeStyles` to set code and diff colors. Choose `jul`, `jul-soft`, `jul-vivid`, or `jul-colorblind`. Switch palettes in the example to compare syntax colors.
+
+<Demo example="code-blocks" />
+
+```tsx
+import { JulThemeStyles, julThemes } from "@jul-editor/plugins/themes";
+
+<JulThemeStyles theme={julThemes["jul-soft"]} scope=".my-editor" mode="dark" />
+```
+
 ## Theme from host CSS
 
 Use a wrapper class and app variables. The chart plugin reads `--chart-1` through `--chart-6`, so its palette can match the rest of your UI. Keep color contrast and focus outlines in both themes.

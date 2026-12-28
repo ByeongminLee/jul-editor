@@ -85,7 +85,7 @@ test("Korean locale localizes plugin slash items too", async ({ page }) => {
   await expect(slashMenu(page).locator("[role=option]").first()).toBeVisible();
   const titles = await slashMenu(page).locator("[role=option]").allInnerTexts();
   const text = titles.join("|");
-  for (const title of ["차트", "다이어그램", "데이터 표", "코드 워크스페이스"]) expect(text).toContain(title);
+  for (const title of ["차트", "다이어그램", "데이터 표", "코드 작업 공간"]) expect(text).toContain(title);
   for (const english of ["Chart", "Diagram", "Data table", "Code Workspace"]) expect(text).not.toContain(english);
 });
 

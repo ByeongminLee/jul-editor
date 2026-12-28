@@ -1,5 +1,11 @@
 `@jul-editor/plugins/links`는 void 블록 두 개, `bookmark`(링크 카드)와 `iframe`(프레임 임베드), 그리고 Notion 스타일 붙여넣기 메뉴를 추가합니다. 패키지에는 네트워크 코드가 없습니다. 메타데이터 조회와 iframe 허용 출처는 호스트가 결정해 넘깁니다.
 
+## 링크 미리 보기
+
+북마크는 예제에 저장된 정보를 표시합니다. 아래에 임베드 URL을 입력해 해당 주소가 어떻게 표시되는지 확인하세요.
+
+<Demo example="links-embeds" />
+
 ```tsx
 import { BookmarkView, IframeView, LinkContextProvider, createLinkBlocks, linkSlashItems,
   installUrlPaste } from "@jul-editor/plugins/links";

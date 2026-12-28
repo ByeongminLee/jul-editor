@@ -35,7 +35,7 @@ export const groups: { en: string; ko: string; pages: DocPage[] }[] = [
     { path: "/docs/plugins/diagram", id: "diagram", en: "Diagrams", ko: "다이어그램" },
     { path: "/docs/plugins/data-table", id: "data-table", en: "Data tables and resolvers", ko: "데이터 표와 리졸버" },
     { path: "/docs/plugins/code-highlighting", id: "code-blocks", en: "Code highlighting", ko: "구문 강조" },
-    { path: "/docs/plugins/code-workspace", id: "code-workspace", en: "Code workspace", ko: "코드 워크스페이스" },
+    { path: "/docs/plugins/code-workspace", id: "code-workspace", en: "Code workspace", ko: "코드 작업 공간" },
     { path: "/docs/plugins/diff", id: "diff", en: "Diff", ko: "문서 비교" },
     { path: "/docs/plugins/inline-compare-suggestions", id: "inline-compare-suggestions", en: "Inline compare and suggestions", ko: "인라인 비교와 제안" },
     { path: "/docs/plugins/comments", id: "comments", en: "Comments", ko: "댓글" },

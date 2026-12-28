@@ -219,3 +219,8 @@ describe("fromHTML: custom BlockSpec.fromHTML hook + data-jul-editor-props void 
     expect(chart.props).toEqual({ kind: "line", source: { type: "inline", csv: "x,y\n1,2" } });
   });
 });
+
+it("accepts a jsdom parser for text/html", () => {
+  const { doc } = fromHTML("<p>x</p>", { parser: new DOMParser() });
+  expect(plainText(doc.blocks[0]?.content)).toBe("x");
+});

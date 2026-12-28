@@ -5,11 +5,11 @@
 //    content, so it renders ONLY the chrome (icon button + color/emoji picker) and mirrors
 //    `data-callout-color` / `data-callout-icon` onto the block wrapper for host CSS (done by core from
 //    calloutBlock.wrapperAttrs);
-//  - read-only (`<EditorView renderers>`, which passes `readOnly` + `children`): renders the whole
-//    `<aside>` itself around the already rendered body.
+//  - read-only (`readOnly`): the same slot with a static icon. Given `children` (a host that has no
+//    block wrapper of its own), it renders the whole `<aside>` around that body instead.
 // Headless like the other plugin views: data attributes + class slots, no inline styles; an
 // optional ready-made stylesheet is exported as CALLOUT_CSS (CSS variables per color).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { PluginViewProps } from "../view-props.js";
 import { CALLOUT_COLORS, CALLOUT_DEFAULT_ICONS, readCallout } from "./block.js";
@@ -23,7 +23,7 @@ export interface CalloutClassNames {
 }
 
 export interface CalloutViewProps extends PluginViewProps {
-  /** Read-only mode: the already rendered content/children from EditorView. */
+  /** Read-only without a block wrapper: the already rendered body. */
   children?: ReactNode;
   className?: string | CalloutClassNames;
   /** Emoji presets in the picker. */
@@ -42,9 +42,17 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
   const { icon, color, resolvedIcon } = readCallout(block.props);
   const classes = cls(className);
   const [picking, setPicking] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
   const ko = locale === "ko";
+  useEffect(() => {
+    const dialog = picker.current;
+    if (!dialog || dialog.contains(dialog.ownerDocument.activeElement)) return;
+    const checked = dialog.querySelector<HTMLElement>('[aria-checked="true"]');
+    (checked ?? dialog.querySelector<HTMLElement>("button,input,select,textarea,[tabindex]") ?? dialog).focus();
+  }, [picking]);
 
-  if (readOnly) {
+  if (readOnly && children !== undefined) {
     return (
       <aside data-jul-callout="" data-color={color} className={classes.container}>
         <span data-callout-icon="" aria-hidden="true">{resolvedIcon}</span>
@@ -53,18 +61,32 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
     );
   }
 
+  if (readOnly) {
+    return (
+      <span data-jul-callout-chrome="" data-color={color} className={classes.container}>
+        <span data-callout-icon="" aria-hidden="true">{resolvedIcon}</span>
+      </span>
+    );
+  }
+
+  const close = () => {
+    setPicking(false);
+    trigger.current?.focus();
+  };
   const pick = (emoji: string) => {
     updateProps?.({ icon: emoji === CALLOUT_DEFAULT_ICONS[color] ? "" : emoji });
-    setPicking(false);
+    close();
   };
 
   return (
     <span data-jul-callout-chrome="" data-color={color} className={classes.container}>
       <button
         type="button"
-        data-callout-icon-button=""
+        ref={trigger}
+        data-callout-icon="" data-callout-icon-button=""
         className={classes.iconButton}
         aria-label={ko ? "아이콘 변경" : "Change icon"}
+        aria-haspopup="dialog"
         aria-expanded={picking}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setPicking((v) => !v)}
@@ -72,9 +94,16 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
         {resolvedIcon}
       </button>
       {picking && (
-        <div data-callout-picker="" role="dialog" className={classes.picker}>
+        <div ref={picker} data-callout-picker="" role="dialog" aria-label={ko ? "아이콘 변경" : "Change icon"} className={classes.picker}
+          tabIndex={-1} onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
+          }}>
           {renderPicker ? (
-            renderPicker({ current: resolvedIcon, pick, close: () => setPicking(false) })
+            renderPicker({ current: resolvedIcon, pick, close })
           ) : (
             <>
               <div data-callout-emojis="">
@@ -85,11 +114,22 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
                 ))}
               </div>
               <div data-callout-colors="" role="radiogroup" aria-label={ko ? "색상" : "Color"}>
-                {CALLOUT_COLORS.map((c) => (
+                {CALLOUT_COLORS.map((c, i) => (
                   <button
                     key={c}
                     type="button"
                     role="radio"
+                    tabIndex={c === color ? 0 : -1}
+                    onKeyDown={(e) => {
+                      const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+                      if (!step) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const count = CALLOUT_COLORS.length;
+                      const next = e.currentTarget.parentElement!.children[(i + step + count) % count] as HTMLButtonElement;
+                      next.focus();
+                      next.click();
+                    }}
                     aria-checked={c === color}
                     aria-label={c}
                     data-swatch={c}
@@ -112,8 +152,8 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
  * (`[data-type="callout"]` wrapper + the mirrored `data-callout-color`) and the read-only
  * `<aside data-jul-callout>`. */
 export const CALLOUT_CSS = `
-:root{--jul-callout-bg:#f1f1ef;--jul-callout-border:#e3e2e0;
---jul-callout-info-bg:#e7f3f8;--jul-callout-success-bg:#edf3ec;--jul-callout-warning-bg:#fbf3db;--jul-callout-danger-bg:#fdebec}
+:root{--jul-callout-bg:light-dark(#f5f4f1,#292826);--jul-callout-border:light-dark(#dddcd7,#44413c);
+--jul-callout-info-bg:light-dark(#edf4f8,#21313a);--jul-callout-success-bg:light-dark(#edf4ef,#23332a);--jul-callout-warning-bg:light-dark(#fcf3df,#383021);--jul-callout-danger-bg:light-dark(#faedef,#3a272a)}
 [data-jul-editor-block][data-type="callout"],aside[data-jul-callout]{position:relative;display:block;padding:12px 16px 12px 44px;border-radius:6px;
 background:var(--jul-callout-bg);border:1px solid var(--jul-callout-border)}
 [data-type="callout"][data-callout-color="info"],aside[data-jul-callout][data-color="info"]{background:var(--jul-callout-info-bg)}
@@ -122,12 +162,16 @@ background:var(--jul-callout-bg);border:1px solid var(--jul-callout-border)}
 [data-type="callout"][data-callout-color="danger"],aside[data-jul-callout][data-color="danger"]{background:var(--jul-callout-danger-bg)}
 [data-type="callout"]>[data-jul-editor-decoration]{position:absolute;left:12px;top:10px}
 aside[data-jul-callout]>[data-callout-icon]{position:absolute;left:12px;top:12px}
-[data-callout-icon-button]{border:0;background:transparent;font-size:1.2em;cursor:pointer;line-height:1}
-[data-callout-picker]{position:absolute;z-index:10;margin-top:4px;padding:8px;border:1px solid var(--jul-callout-border);border-radius:8px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+[data-callout-icon-button],:where([data-jul-callout-chrome])>[data-callout-icon]{display:inline-block;padding:0;border:0;background:transparent;font-size:1.2em;line-height:1}
+[data-callout-icon-button]{cursor:pointer}
+[data-callout-picker]{position:absolute;z-index:10;margin-top:4px;padding:8px;border:1px solid var(--jul-callout-border);border-radius:8px;background:var(--jul-callout-picker-bg,Canvas);color:CanvasText;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 [data-callout-emojis]{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+[data-callout-emojis]>button{border:0;border-radius:5px;background:transparent;font:inherit;cursor:pointer;padding:3px}
+[data-callout-emojis]>button:hover{background:var(--jul-callout-bg)}
+[data-callout-colors]>[aria-checked="true"]{outline:2px solid currentColor;outline-offset:1px}
 [data-callout-colors]{display:flex;gap:6px;margin-top:8px}
-[data-swatch]{width:16px;height:16px;border-radius:50%;border:1px solid var(--jul-callout-border);cursor:pointer}
-[data-swatch="default"]{background:var(--jul-callout-bg)}[data-swatch="info"]{background:var(--jul-callout-info-bg)}
-[data-swatch="success"]{background:var(--jul-callout-success-bg)}[data-swatch="warning"]{background:var(--jul-callout-warning-bg)}
-[data-swatch="danger"]{background:var(--jul-callout-danger-bg)}
+[data-callout-colors]>[data-swatch]{width:16px;height:16px;border-radius:50%;border:1px solid var(--jul-callout-border);cursor:pointer}
+[data-callout-colors]>[data-swatch="default"]{background:var(--jul-callout-bg)}[data-callout-colors]>[data-swatch="info"]{background:var(--jul-callout-info-bg)}
+[data-callout-colors]>[data-swatch="success"]{background:var(--jul-callout-success-bg)}[data-callout-colors]>[data-swatch="warning"]{background:var(--jul-callout-warning-bg)}
+[data-callout-colors]>[data-swatch="danger"]{background:var(--jul-callout-danger-bg)}
 `;

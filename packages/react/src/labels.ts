@@ -76,6 +76,11 @@ export interface Labels {
   mentionPost: string;
   mentionLoading: string;
   mentionNoResults: string;
+  mentionAll: string;
+  mentionListbox: string;
+  mentionError: string;
+  mentionNoAccess: string;
+  mentionDeleted: string;
   tagLabel: string;
 
   // ---- CodeBlockView chrome (blocks/CodeBlockView.tsx) ----
@@ -107,6 +112,8 @@ export interface Labels {
   embedTitlePlaceholder: string;
 
   // ---- Drag handle announcements ----
+  /** Accessible description of the drag handle. */
+  dragHandle?: string;
   dragPickedUp: string;
   dragPickedUpMultiple: string;
   dragInstructions: string;
@@ -133,6 +140,22 @@ export interface Labels {
   tableMoveColumnLeft: string;
   tableMoveColumnRight: string;
   tableHeaderRow: string;
+  tableRowNumbers: string;
+  tableResizeColumn: string;
+  tableResetColumnWidths: string;
+  tableStickyHeader: string;
+  tableStickyFirstColumn: string;
+  tableCellBackground: string;
+  tableCellBackgroundNone: string;
+  tableColorGray: string;
+  tableColorBrown: string;
+  tableColorOrange: string;
+  tableColorYellow: string;
+  tableColorGreen: string;
+  tableColorBlue: string;
+  tableColorPurple: string;
+  tableColorPink: string;
+  tableColorRed: string;
 }
 
 export type Locale = "en" | "ko";
@@ -195,6 +218,11 @@ export const EN_LABELS: Labels = {
   mentionPost: "Post",
   mentionLoading: "Loading...",
   mentionNoResults: "No results",
+  mentionAll: "All",
+  mentionListbox: "Mentions",
+  mentionError: "Search failed",
+  mentionNoAccess: "No access",
+  mentionDeleted: "Deleted",
   tagLabel: "Tags",
 
   codeLanguage: "Language",
@@ -222,6 +250,7 @@ export const EN_LABELS: Labels = {
   embedTitle: "Embed title",
   embedTitlePlaceholder: "Add a title",
 
+  dragHandle: "drag handle",
   dragPickedUp: "Picked up block.",
   dragPickedUpMultiple: "Picked up {count} blocks.",
   dragInstructions: "Use arrow keys to move, space or enter to drop, escape to cancel.",
@@ -247,6 +276,22 @@ export const EN_LABELS: Labels = {
   tableMoveColumnLeft: "Move column left",
   tableMoveColumnRight: "Move column right",
   tableHeaderRow: "Header row",
+  tableRowNumbers: "Row numbers",
+  tableResizeColumn: "Resize column",
+  tableResetColumnWidths: "Reset column widths",
+  tableStickyHeader: "Sticky header row",
+  tableStickyFirstColumn: "Sticky first column",
+  tableCellBackground: "Cell background",
+  tableCellBackgroundNone: "No background",
+  tableColorGray: "Gray",
+  tableColorBrown: "Brown",
+  tableColorOrange: "Orange",
+  tableColorYellow: "Yellow",
+  tableColorGreen: "Green",
+  tableColorBlue: "Blue",
+  tableColorPurple: "Purple",
+  tableColorPink: "Pink",
+  tableColorRed: "Red",
 };
 
 export const KO_LABELS: Labels = {
@@ -270,7 +315,7 @@ export const KO_LABELS: Labels = {
   slashChart: "차트",
   slashDiagram: "다이어그램",
   slashDataTable: "데이터 표",
-  slashCodeWorkspace: "코드 워크스페이스",
+  slashCodeWorkspace: "코드 작업 공간",
   slashMenuLabel: "블록 명령",
   slashNoResults: "결과 없음",
   slashLoading: "불러오는 중…",
@@ -307,6 +352,11 @@ export const KO_LABELS: Labels = {
   mentionPost: "게시물",
   mentionLoading: "불러오는 중...",
   mentionNoResults: "결과 없음",
+  mentionAll: "전체",
+  mentionListbox: "멘션",
+  mentionError: "검색에 실패했어요",
+  mentionNoAccess: "권한 없음",
+  mentionDeleted: "삭제됨",
   tagLabel: "태그",
 
   codeLanguage: "언어",
@@ -334,15 +384,16 @@ export const KO_LABELS: Labels = {
   embedTitle: "임베드 제목",
   embedTitlePlaceholder: "제목 추가",
 
-  dragPickedUp: "블록을 선택했습니다.",
-  dragPickedUpMultiple: "블록 {count}개를 선택했습니다.",
+  dragHandle: "끌기 손잡이",
+  dragPickedUp: "블록을 선택했어요.",
+  dragPickedUpMultiple: "블록 {count}개를 선택했어요.",
   dragInstructions: "화살표 키로 이동하고, 스페이스 또는 엔터로 놓거나 이스케이프로 취소하세요.",
-  dragMoved: "블록을 이동했습니다.",
-  dragMovedMultiple: "블록 {count}개를 이동했습니다.",
-  dragCancelled: "이동을 취소했습니다.",
-  dragDropped: "블록을 놓았습니다.",
-  dragMovedStep: "{count}칸 이동했습니다.",
-  dragMovedSteps: "{count}칸 이동했습니다.",
+  dragMoved: "블록을 이동했어요.",
+  dragMovedMultiple: "블록 {count}개를 이동했어요.",
+  dragCancelled: "이동을 취소했어요.",
+  dragDropped: "블록을 놓았어요.",
+  dragMovedStep: "{count}칸 이동했어요.",
+  dragMovedSteps: "{count}칸 이동했어요.",
 
   tableInsertTable: "표",
   tableAddRowBefore: "위에 행 추가",
@@ -359,6 +410,22 @@ export const KO_LABELS: Labels = {
   tableMoveColumnLeft: "열 왼쪽으로 이동",
   tableMoveColumnRight: "열 오른쪽으로 이동",
   tableHeaderRow: "머리글 행",
+  tableRowNumbers: "행 번호",
+  tableResizeColumn: "열 너비 조절",
+  tableResetColumnWidths: "열 너비 초기화",
+  tableStickyHeader: "머리글 행 고정",
+  tableStickyFirstColumn: "첫 열 고정",
+  tableCellBackground: "셀 배경",
+  tableCellBackgroundNone: "배경 없음",
+  tableColorGray: "회색",
+  tableColorBrown: "갈색",
+  tableColorOrange: "주황",
+  tableColorYellow: "노랑",
+  tableColorGreen: "초록",
+  tableColorBlue: "파랑",
+  tableColorPurple: "보라",
+  tableColorPink: "분홍",
+  tableColorRed: "빨강",
 };
 
 const PRESETS: Record<Locale, Labels> = { en: EN_LABELS, ko: KO_LABELS };

@@ -2,7 +2,7 @@
 // (+ ranged, for an inline source) rows, capped to the first 500 with a
 // trailing "n more" note (no virtualization; the scope is a
 // read view over a resolved dataset, not a spreadsheet).
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import type { Json } from "@jul-editor/core";
 import { MissingResolverError, MissingUrlResolverError, applyRange, readDataSource, type CellValue, type RangeSpec, type Table } from "./data";
@@ -47,6 +47,7 @@ export interface DataTableViewProps extends PluginViewProps {
 }
 
 export function DataTableView({ block, editor, selected, updateProps, readOnly, locale = "en", className }: DataTableViewProps): ReactNode {
+  const fieldId = useId();
   const controls = usePluginControls(editor, selected);
   const classes = typeof className === "string" ? { container: className } : className ?? {};
   const ko = locale === "ko";
@@ -104,14 +105,14 @@ export function DataTableView({ block, editor, selected, updateProps, readOnly, 
       </table>}
       {state.status === "ready" && more > 0 && <div className={classes.more} data-testid="jul-editor-datatable-more">{ko ? `나머지 ${more}개 행` : `${more} more rows`}</div>}
       {controls.open && !readOnly && updateProps && source.type === "inline" && !("format" in source && source.format === "json") && <div className={classes.controls} data-jul-editor-plugin="dataTable-editor">
-        <textarea className={classes.source}
-          aria-label={ko ? "표 CSV 데이터" : "Table CSV data"}
+        <label data-slot="source-label" htmlFor={`${fieldId}-csv`}>{ko ? "표 CSV 데이터" : "Table CSV data"}</label>
+        <textarea id={`${fieldId}-csv`} className={classes.source}
           data-testid="jul-editor-datatable-csv"
           value={source.csv}
           onChange={(e: ChangeEvent<HTMLTextAreaElement>) => updateProps({ source: { type: "inline", csv: e.target.value } })}
         />
-        <input className={classes.range}
-          aria-label={ko ? "표 범위" : "Table range"}
+        <label data-slot="range-label" htmlFor={`${fieldId}-range`}>{ko ? "표 범위" : "Table range"}</label>
+        <input id={`${fieldId}-range`} className={classes.range}
           data-testid="jul-editor-datatable-range"
           type="text"
           value={typeof range === "string" ? range : ""}

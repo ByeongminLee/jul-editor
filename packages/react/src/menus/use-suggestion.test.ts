@@ -234,3 +234,39 @@ describe("useSuggestion: empty results and scrolling", () => {
     expect(closeSuggestion).not.toHaveBeenCalled();
   });
 });
+
+it("rejects stale clicks and Enter during a new query", async () => {
+  vi.useFakeTimers();
+  const onSelect = vi.fn();
+  const items = vi.fn(async (q: string) => [q || "zero"]);
+  const { result } = renderHook(() => useSuggestion({ char: "@", items, onSelect }));
+  act(() => openWith());
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  const stale = result.current.select;
+  act(() => {
+    captured!.onUpdate({ open: true, query: "b", range: { blockId: "b1", from: 0, to: 2 }, rect: null });
+    stale(0);
+    captured!.onKey!({ key: "Enter" });
+  });
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(result.current).toMatchObject({ items: ["zero"], loading: true }); // stays on screen, cannot be picked
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(items).toHaveBeenCalledTimes(2);
+  act(() => stale(0));
+  expect(onSelect).not.toHaveBeenCalled();
+  act(() => result.current.select(0));
+  expect(onSelect.mock.calls[0]?.[0]).toBe("b");
+});
+
+it("loads the items when a query changes and changes back within one batch", async () => {
+  vi.useFakeTimers();
+  const items = vi.fn(() => ["a"]);
+  const { result } = renderHook(() => useSuggestion({ char: "@", items, onSelect: vi.fn() }));
+  act(() => openWith());
+  act(() => {
+    captured!.onUpdate({ open: true, query: "x", range: { blockId: "b1", from: 0, to: 2 }, rect: null });
+    openWith();
+  });
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(result.current).toMatchObject({ loading: false, items: ["a"] });
+});

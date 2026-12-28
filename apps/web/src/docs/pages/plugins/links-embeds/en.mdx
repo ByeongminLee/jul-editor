@@ -1,5 +1,11 @@
 `@jul-editor/plugins/links` adds two void blocks: `bookmark` (a link card) and `iframe` (a framed embed), plus a Notion style paste menu. The package contains no network code. Metadata fetching and iframe origins are decisions you pass in.
 
+## Preview a link
+
+The bookmark uses local metadata. Enter an embed URL below it to see how the iframe policy handles that address.
+
+<Demo example="links-embeds" />
+
 ```tsx
 import { BookmarkView, IframeView, LinkContextProvider, createLinkBlocks, linkSlashItems,
   installUrlPaste } from "@jul-editor/plugins/links";

@@ -6,10 +6,10 @@ import { AboutEngineLegend } from "./about-engine-legend.js";
 import { useSiteSettings } from "../../app/site-settings.js";
 
 const bundle = [
-  ["JulEditor", 70.50], ["Lexical", 67.54], ["Quill", 58.57], ["ProseMirror", 55.41],
+  ["JulEditor", 73.12], ["Lexical", 67.54], ["Quill", 58.57], ["ProseMirror", 55.41],
 ] as const;
 const roundtrip = [
-  ["JulEditor", 0.261], ["Lexical", 0.401], ["Quill", 0.051], ["ProseMirror", 0.187],
+  ["JulEditor", 0.211], ["Lexical", 0.310], ["Quill", 0.039], ["ProseMirror", 0.150],
 ] as const;
 
 // Row order of both charts, so the palette (one fixed color per engine) lines up with the bars.

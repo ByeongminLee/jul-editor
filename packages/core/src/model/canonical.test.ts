@@ -285,3 +285,9 @@ describe("unknown block types", () => {
     expect(r.isKnown("totallyUnknownBlock")).toBe(false);
   });
 });
+
+it("merges across empty runs in one normalization", () => {
+  const run = (text: string, type: string) => ({ type: "text", text, marks: [{ type }] });
+  const once = normalizeDoc(doc([{ id: "p", type: "paragraph", props: {}, content: [run("x", "bold"), run("", "italic"), run("y", "bold")] }]), r);
+  expect(normalizeDoc(once, r)).toEqual(once);
+});

@@ -42,6 +42,10 @@ describe("optional UI entry points", () => {
     const comments = await import("./comments");
     expect(typeof comments.createCommentsController).toBe("function");
     expect(typeof comments.createMemoryCommentAdapter).toBe("function");
+    const commentsServer = await import("./comments/server");
+    expect(typeof commentsServer.commentMarkOps).toBe("function");
+    expect(typeof commentsServer.removeCommentMarkOps).toBe("function");
+    expect(commentsServer).not.toHaveProperty("CommentsProvider");
     const collab = await import("./collaboration");
     expect(typeof collab.useCollaboration).toBe("function");
     expect(typeof collab.createWebSocketTransport).toBe("function");

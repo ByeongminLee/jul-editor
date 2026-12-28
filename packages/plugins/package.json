@@ -1,6 +1,6 @@
 {
   "name": "@jul-editor/plugins",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Optional JulEditor plugins: chart, diagram, data table, code, code workspace and document diff.",
   "license": "MIT",
   "homepage": "https://byeongminlee.github.io/jul-editor/",
@@ -31,67 +31,123 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./chart": {
       "types": "./dist/chart/index.d.ts",
-      "import": "./dist/chart/index.js"
+      "import": "./dist/chart/index.js",
+      "default": "./dist/chart/index.js"
     },
     "./diagram": {
       "types": "./dist/diagram/index.d.ts",
-      "import": "./dist/diagram/index.js"
+      "import": "./dist/diagram/index.js",
+      "default": "./dist/diagram/index.js"
     },
     "./table": {
       "types": "./dist/table/index.d.ts",
-      "import": "./dist/table/index.js"
+      "import": "./dist/table/index.js",
+      "default": "./dist/table/index.js"
     },
     "./code": {
       "types": "./dist/code/index.d.ts",
-      "import": "./dist/code/index.js"
+      "import": "./dist/code/index.js",
+      "default": "./dist/code/index.js"
+    },
+    "./highlights": {
+      "types": "./dist/highlights/index.d.ts",
+      "import": "./dist/highlights/index.js",
+      "default": "./dist/highlights/index.js"
+    },
+    "./themes": {
+      "types": "./dist/themes/index.d.ts",
+      "import": "./dist/themes/index.js",
+      "default": "./dist/themes/index.js"
+    },
+    "./stream": {
+      "types": "./dist/stream/index.d.ts",
+      "import": "./dist/stream/index.js",
+      "default": "./dist/stream/index.js"
     },
     "./code-workspace": {
       "types": "./dist/code-workspace/index.d.ts",
-      "import": "./dist/code-workspace/index.js"
+      "import": "./dist/code-workspace/index.js",
+      "default": "./dist/code-workspace/index.js"
     },
     "./data": {
       "types": "./dist/data/index.d.ts",
-      "import": "./dist/data/index.js"
+      "import": "./dist/data/index.js",
+      "default": "./dist/data/index.js"
     },
     "./diff": {
       "types": "./dist/diff/index.d.ts",
-      "import": "./dist/diff/index.js"
+      "import": "./dist/diff/index.js",
+      "default": "./dist/diff/index.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
-      "import": "./dist/comments/index.js"
+      "import": "./dist/comments/index.js",
+      "default": "./dist/comments/index.js"
+    },
+    "./comments/server": {
+      "types": "./dist/comments/server.d.ts",
+      "import": "./dist/comments/server.js",
+      "default": "./dist/comments/server.js"
     },
     "./collaboration": {
       "types": "./dist/collaboration/index.d.ts",
-      "import": "./dist/collaboration/index.js"
+      "import": "./dist/collaboration/index.js",
+      "default": "./dist/collaboration/index.js"
+    },
+    "./collaboration/server": {
+      "types": "./dist/collaboration/server.d.ts",
+      "import": "./dist/collaboration/server.js",
+      "default": "./dist/collaboration/server.js"
     },
     "./links": {
       "types": "./dist/links/index.d.ts",
-      "import": "./dist/links/index.js"
+      "import": "./dist/links/index.js",
+      "default": "./dist/links/index.js"
     },
     "./callout": {
       "types": "./dist/callout/index.d.ts",
-      "import": "./dist/callout/index.js"
+      "import": "./dist/callout/index.js",
+      "default": "./dist/callout/index.js"
     },
     "./toggle": {
       "types": "./dist/toggle/index.d.ts",
-      "import": "./dist/toggle/index.js"
+      "import": "./dist/toggle/index.js",
+      "default": "./dist/toggle/index.js"
     },
     "./toc": {
       "types": "./dist/toc/index.d.ts",
-      "import": "./dist/toc/index.js"
+      "import": "./dist/toc/index.js",
+      "default": "./dist/toc/index.js"
     },
     "./columns": {
       "types": "./dist/columns/index.d.ts",
-      "import": "./dist/columns/index.js"
+      "import": "./dist/columns/index.js",
+      "default": "./dist/columns/index.js"
     },
     "./pages": {
       "types": "./dist/pages/index.d.ts",
-      "import": "./dist/pages/index.js"
+      "import": "./dist/pages/index.js",
+      "default": "./dist/pages/index.js"
+    },
+    "./confluence": {
+      "types": "./dist/confluence/index.d.ts",
+      "import": "./dist/confluence/index.js",
+      "default": "./dist/confluence/index.js"
+    },
+    "./confluence/blocks": {
+      "types": "./dist/confluence/blocks.d.ts",
+      "import": "./dist/confluence/blocks.js",
+      "default": "./dist/confluence/blocks.js"
+    },
+    "./blocks": {
+      "types": "./dist/blocks.d.ts",
+      "import": "./dist/blocks.js",
+      "default": "./dist/blocks.js"
     },
     "./package.json": "./package.json"
   },
@@ -102,9 +158,6 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run"
-  },
-  "dependencies": {
-    "fast-diff": "^1.3.0"
   },
   "peerDependencies": {
     "@jul-editor/core": "workspace:^",
@@ -140,6 +193,12 @@
       "optional": true
     },
     "recharts": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "@jul-editor/react": {
       "optional": true
     }
   },

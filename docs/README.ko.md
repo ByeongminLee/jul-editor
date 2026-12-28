@@ -37,7 +37,7 @@ export function App() {
 | --- | --- |
 | [`@jul-editor/core`](https://www.npmjs.com/package/@jul-editor/core) | 문서 모델, 트랜잭션, 실행 취소 기록, Markdown·HTML 변환. React 없음. |
 | [`@jul-editor/react`](https://www.npmjs.com/package/@jul-editor/react) | 컴파운드 `<Editor>` 컴포넌트, 훅, 툴바, 메뉴. 헤드리스, CSS 없음. |
-| [`@jul-editor/plugins`](https://www.npmjs.com/package/@jul-editor/plugins) | 차트, 다이어그램, 데이터 표, 코드 하이라이트, 코드 워크스페이스, 문서 비교. |
+| [`@jul-editor/plugins`](https://www.npmjs.com/package/@jul-editor/plugins) | 차트, 다이어그램, 데이터 표, 코드 하이라이트, 코드 작업 공간, 문서 비교. |
 
 ## 기능
 

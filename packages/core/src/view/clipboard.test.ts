@@ -428,3 +428,19 @@ describe("copy/cut (interaction.ts)", () => {
     view.destroy();
   });
 });
+
+it("fills the selected cells on a plain paste of an HTML table", () => {
+  const cell = (id: string, text: string) => ({ id, type: "tableCell", props: {}, content: [{ type: "text", text }] });
+  const { getState, dispatch } = makeDispatch({
+    store: fromDoc({ version: 1, blocks: [{ id: "t", type: "table", props: {}, children: [{ id: "r", type: "tableRow", props: {}, children: [cell("a", "A"), cell("b", "B")] }] }, para("p")] }, coreRegistry),
+    selection: { type: "cells", tableId: "t", anchor: [0, 0], focus: [0, 1] },
+  });
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  const view = createView({ element: root, state: getState(), registry: coreRegistry, dispatch });
+  root.dispatchEvent(new KeyboardEvent("keydown", { key: "v", ctrlKey: true, shiftKey: true, bubbles: true }));
+  root.dispatchEvent(fakePasteEvent(dataTransferOf({ "text/html": "<table><tr><td>12</td><td><b>34</b></td></tr></table>" })));
+  const text = (id: string) => getState().store.records.get(id)!.content;
+  expect([text("a"), text("b")]).toEqual([[{ type: "text", text: "12" }], [{ type: "text", text: "34" }]]);
+  view.destroy();
+});

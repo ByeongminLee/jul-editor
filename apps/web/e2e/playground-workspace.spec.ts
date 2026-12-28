@@ -81,7 +81,7 @@ test("a source draft that the editor has moved past is flagged before it is appl
   await expect(page.locator(".source-stale")).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Editor" }).click();
-  await expect(page.locator(".window-live")).toHaveText(/UNAPPLIED SOURCE/);
+  await expect(page.locator(".window-live")).toHaveText("Unapplied source");
   await expect(page.getByRole("tab", { name: "Markdown" })).toHaveAttribute("data-unapplied", "");
   await typeAtEnd(page, "demo-p1", " EDITORCHANGE");
 
@@ -93,7 +93,8 @@ test("a source draft that the editor has moved past is flagged before it is appl
   await expect(source(page)).not.toHaveValue(/DRAFTHEAD/);
   await expect(page.locator(".source-stale")).toHaveCount(0);
   await page.getByRole("tab", { name: "Editor" }).click();
-  await expect(page.locator(".window-live")).toHaveText(/READY TO EDIT/);
+  await expect(page.locator(".window-live")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Markdown" })).not.toHaveAttribute("data-unapplied");
 });
 
 test("feedback clears on the next tab change or edit, and every tab controls a real panel", async ({ page }) => {

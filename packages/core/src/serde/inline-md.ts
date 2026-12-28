@@ -148,6 +148,10 @@ function wrapTextRunMd(run: TextInline, registry: Registry, ctx: RenderCtx, prev
     s = wrapMark(spec, s, prevChar, nextChar);
   }
   const link = marks.find((m) => m.type === "link");
-  if (link) s = `[${s}](${mdHref(String(link.attrs?.href ?? ""))})`;
+  if (link) {
+    const href = ctx.sanitizeUrl(String(link.attrs?.href ?? ""), "link");
+    if (href === null) ctx.lossy("unsafe-url");
+    else s = `[${s}](${mdHref(href)})`;
+  }
   return s;
 }

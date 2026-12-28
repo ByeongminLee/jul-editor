@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { fromHTML, toHTML, toMarkdown, toText } from "@jul-editor/core/serde";
+import { invalidateMentions, plainTextOf, registerMentionResolver } from "@jul-editor/core";
+import { ToggleView } from "../toggle/index.js";
 import type { Block } from "@jul-editor/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +70,54 @@ describe("outline extraction", () => {
 });
 
 describe("TocView (live)", () => {
+  it("matches pending and restricted mention names in headings, links and sidebar buttons", async () => {
+    const d = doc([{ ...h("a", 1, ""), content: [{ type: "mention", attrs: { kind: "page", id: "1", label: "Private" } }] }]);
+    let status: "noAccess" | "deleted" = "noAccess";
+    registerMentionResolver("page", () => ({ status }));
+    const m = mountEditor(d);
+    const view = render(<TocDocProvider value={d}>
+      <TocView block={tocSlashItem.create()} readOnly />
+      <TocSidebar editor={m.editor} minHeadings={1} />
+    </TocDocProvider>);
+    const check = (name: string) => {
+      expect(m.element.querySelector("[data-mention-kind]")?.textContent).toBe(name);
+      expect(plainTextOf(d.blocks[0]!.content!)).toBe(name);
+      expect(view.getByRole("link", { name })).toBeTruthy();
+      expect(view.getByRole("button", { name })).toBeTruthy();
+    };
+    try {
+      check("…");
+      await act(async () => {});
+      check("No access");
+      status = "deleted";
+      await act(async () => invalidateMentions("page"));
+      check("Deleted");
+      expect(extractOutlineFromDoc(d, { mentionText: () => "Custom" })[0]?.text).toBe("Custom");
+    } finally {
+      view.unmount();
+      m.destroy();
+      registerMentionResolver("page", undefined);
+      invalidateMentions("page");
+    }
+  });
+
+  it("scopes read-only jumps to the nearest view and opens folded ancestors", async () => {
+    const folded = toggleH("tg", 1, "Section", [h("a", 2, "Inside")]);
+    const view = render(<TocDocProvider value={doc([folded])}>
+      <div data-jul-editor-view=""><div data-jul-editor-block="" data-id="a" /></div>
+      <div data-jul-editor-view="">
+        <div data-jul-editor-view=""><div data-jul-editor-block="" data-id="a" /></div>
+        <TocView block={tocSlashItem.create()} readOnly />
+        <ToggleView block={folded} readOnly><div data-jul-editor-block="" data-id="a" /></ToggleView>
+      </div>
+    </TocDocProvider>);
+    const heading = view.container.querySelectorAll<HTMLElement>('[data-id="a"]')[2]!;
+    heading.scrollIntoView = vi.fn();
+    fireEvent.click(view.getByRole("link", { name: "Inside" }));
+    expect(view.getByRole("button").getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(heading.scrollIntoView).toHaveBeenCalledOnce());
+  });
+
   it("renders indented entries and updates when headings change, but not on body edits", () => {
     const m = mountEditor(sample());
     const view = render(<TocView block={{ id: "t", type: "toc", props: {} }} editor={m.editor} />);
@@ -160,6 +210,18 @@ describe("TocSidebar", () => {
     });
     expect(container.querySelectorAll("[data-toc-line]")).toHaveLength(2);
     m.destroy();
+  });
+
+  it.each([2, 200])("scans once per measurement for %i headings on internal scroll", async (count) => {
+    const root = document.createElement("div");
+    const headings = Array.from({ length: count }, (_, i) => h(String(i), 1, String(i)));
+    const scan = vi.spyOn(root, "querySelectorAll");
+    const view = render(<TocSidebar doc={doc(headings)} contentRoot={root} scrollContainer={root} />);
+    expect(scan).toHaveBeenCalledOnce();
+    root.innerHTML = '<div data-jul-editor-block data-id="1"></div>';
+    fireEvent.scroll(root);
+    await view.findByRole("button", { current: "location", name: "1" });
+    expect(scan).toHaveBeenCalledTimes(2);
   });
 
   it("marks the section in view as active from heading positions", () => {

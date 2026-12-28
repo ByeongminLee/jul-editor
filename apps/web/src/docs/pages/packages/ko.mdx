@@ -6,14 +6,25 @@
 | --- | --- |
 | `@jul-editor/core` | 문서 스키마, JSON 변환, 트랜잭션, 블록 레지스트리, ID |
 | `@jul-editor/core/serde` | Markdown, HTML, 일반 텍스트 변환 |
-| `@jul-editor/plugins/diff` | 고정된 블록 ID로 두 문서 비교와 `DiffView` UI |
+| `@jul-editor/plugins/diff` | [고정된 블록 ID로 두 문서 비교와 `DiffView` UI](/docs/plugins/diff) |
 | `@jul-editor/react` | 에디터 조합, 툴바, 메뉴, 훅과 선택형 첨부파일 |
-| `@jul-editor/plugins/chart` | 직접 입력한 CSV/JSON 또는 외부 데이터 URL의 차트 |
-| `@jul-editor/plugins/diagram` | Mermaid 다이어그램 렌더러와 슬래시 항목 |
-| `@jul-editor/plugins/table` | 데이터 표 렌더러와 리졸버 Provider |
-| `@jul-editor/plugins/code` | 선택형 구문 강조 |
-| `@jul-editor/plugins/code-workspace` | 선택형 다중 파일 트리·탭·줄별 변경 표시 |
-| `@jul-editor/plugins/data` | React 없는 CSV/JSON 파싱과 데이터 도우미 |
+| `@jul-editor/plugins/chart` | [직접 입력한 CSV/JSON 또는 외부 데이터 URL의 차트](/docs/plugins/charts) |
+| `@jul-editor/plugins/diagram` | [Mermaid 다이어그램 렌더러와 슬래시 항목](/docs/plugins/diagram) |
+| `@jul-editor/plugins/table` | [데이터 표 렌더러와 리졸버 Provider](/docs/plugins/data-table) |
+| `@jul-editor/plugins/code` | [선택형 구문 강조](/docs/plugins/code-highlighting) |
+| `@jul-editor/plugins/highlights` | [줄 단위 구문 강조](/docs/plugins/code-highlighting) |
+| `@jul-editor/plugins/themes` | [코드와 비교 화면의 색상 테마](/docs/core/styling-i18n-performance) |
+| `@jul-editor/plugins/stream` | [스트리밍 Markdown 미리보기](/docs/core/read-only-view) |
+| `@jul-editor/plugins/code-workspace` | [선택형 다중 파일 트리·탭·줄별 변경 표시](/docs/plugins/code-workspace) |
+| `@jul-editor/plugins/data` | [React 없는 CSV/JSON 파싱과 데이터 도우미](/docs/plugins/data-table) |
+| `@jul-editor/plugins/comments` | [댓글 스레드](/docs/plugins/comments) |
+| `@jul-editor/plugins/collaboration` | [공동 편집과 참여자 상태](/docs/plugins/collaboration) |
+| `@jul-editor/plugins/links` | [링크 미리보기와 임베드](/docs/plugins/links-embeds) |
+| `@jul-editor/plugins/callout` | [콜아웃 블록](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/toggle` | [접을 수 있는 섹션](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/toc` | [목차](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/columns` | [다단 레이아웃](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/pages` | [페이지 레이아웃과 DOCX 가져오기·내보내기](/docs/plugins/pages-docx) |
 
 필요한 플러그인의 하위 경로만 import하세요. `Editor.Plugin`은 해당 렌더러와 슬래시 명령을 에디터 인스턴스에 등록합니다.
 
@@ -30,7 +41,7 @@ import { ChartView, chartSlashItem } from "@jul-editor/plugins/chart";
 
 <Note>
 
-`@jul-editor/core`, `@jul-editor/react`, `@jul-editor/plugins`는 npm에 배포되어 있습니다. 차트·다이어그램·표·코드·코드 워크스페이스·데이터는 `@jul-editor/plugins`의 하위 경로라서, 번들러는 import한 것만 포함합니다.
+`@jul-editor/core`, `@jul-editor/react`, `@jul-editor/plugins`는 npm에 배포되어 있습니다. 차트·다이어그램·표·코드·코드 작업 공간·데이터는 `@jul-editor/plugins`의 하위 경로라서, 번들러는 import한 것만 포함합니다.
 
 </Note>
 

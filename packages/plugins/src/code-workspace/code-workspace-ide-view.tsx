@@ -1,135 +1,22 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
-import type { CSSProperties, DragEvent, ReactNode } from "react";
+import type { CSSProperties, DragEvent, KeyboardEvent, ReactNode } from "react";
 import type { HighlightRange, Json } from "@jul-editor/core";
-import { createLowlightHighlighter } from "../code/highlighter.js";
-import { usePluginControls, type PluginViewProps } from "../view-props.js";
+import { usePluginControls } from "../view-props.js";
 import { lineChange, readCodeWorkspaceFiles, setLineChange, setMarkedLines, type CodeWorkspaceFile } from "./block.js";
 import { indentCodeText } from "./code-indent.js";
-import { inferLanguage, moveWorkspaceEntry, parseLineRanges, remapWorkspacePath, validWorkspacePath } from "./workspace-paths.js";
+import { inferLanguage, moveWorkspaceEntry, remapWorkspacePath, validWorkspacePath } from "./workspace-paths.js";
+import { DRAG_TYPE, TAB_DRAG_TYPE, reorder } from "./ide-view/constants.js";
+import { WORKSPACE_PALETTE } from "./workspace-palette.js";
+import { IDE_CSS } from "./ide-view/styles.js";
+import { highlighter, highlightedLine } from "./ide-view/highlighted-line.js";
+import { RangeInput } from "./ide-view/range-input.js";
+import { fileTree, folderEntries, type Folder } from "./ide-view/file-tree.js";
+import { NameInput } from "./ide-view/name-input.js";
+import type { CodeWorkspaceIDEViewProps } from "./ide-view/types.js";
 
-const DRAG_TYPE = "application/x-jul-editor-workspace-path";
-const highlighter = /* @__PURE__ */ createLowlightHighlighter();
-const IDE_CSS = `
-[data-jul-editor-plugin="code-workspace-ide"] * { box-sizing: border-box; }
-[data-jul-editor-plugin="code-workspace-ide"] button { font: inherit; color: var(--jul-editor-code-fg); background: transparent; border: 0; border-radius: 4px; padding: 3px 5px; cursor: pointer; }
-[data-jul-editor-plugin="code-workspace-ide"] button:hover { background: var(--jul-editor-code-border); }
-[data-jul-editor-plugin="code-workspace-ide"] button:focus-visible,
-[data-jul-editor-plugin="code-workspace-ide"] input:focus-visible,
-[data-jul-editor-plugin="code-workspace-ide"] textarea:focus-visible { outline: 1px solid var(--jul-editor-code-accent); outline-offset: 1px; }
-[data-jul-editor-plugin="code-workspace-ide"] button[aria-current="page"],
-[data-jul-editor-plugin="code-workspace-ide"] [role="tab"][aria-selected="true"] { color: var(--jul-editor-code-accent); background: var(--jul-editor-code-sidebar); }
-[data-jul-editor-plugin="code-workspace-ide"] [role="tab"] { border-radius: 0; border-right: 1px solid var(--jul-editor-code-border); padding: 6px 10px; }
-[data-jul-editor-plugin="code-workspace-ide"] input:not([type="checkbox"]) { font: inherit; color: var(--jul-editor-code-fg); background: var(--jul-editor-code-bg); border: 1px solid var(--jul-editor-code-border); border-radius: 4px; padding: 3px 5px; min-width: 0; }
-[data-jul-editor-plugin="code-workspace-ide"] input[type="checkbox"] { accent-color: var(--jul-editor-code-accent); }
-/* Zero specificity so a host can override: resets host inline-code styling (background, padding) that would paint stray boxes around the block-level preview lines. */
-:where([data-jul-editor-code-preview] > code) { display: block; padding: 0; background: none; border: 0; border-radius: 0; font: inherit; color: inherit; }
-/* The gutter and the code are two scroll containers, so the band is painted by two row elements that must line up exactly: the same 20px height, the same tint, and no uncolored strip between them. Gutter rows bleed over the gutter padding (-8px, see the inline style) to its left and right edges; code rows bleed over the pre padding (-10px) to the pane edges. The code pane starts right where the gutter ends, so together they cover the row from the left edge of the gutter to the right edge of the pane. */
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-gutter] [data-change="added"] { background: color-mix(in srgb, var(--jul-editor-code-added) 12%, transparent); }
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-gutter] [data-change="deleted"] { background: color-mix(in srgb, var(--jul-editor-code-removed) 12%, transparent); }
-/* Full-row tint: the code area gets the same tint as the gutter. The code element is as wide as the longest line (min 100% of the pane) and each row bleeds over the pane padding, so the band reaches the right edge for short lines and stays put while scrolled horizontally. The rows live inside the scrolling preview, so they follow scroll, wrap-off layout and font size with no JS sync, and the textarea above them is untouched. */
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] > code { min-width: 100%; width: max-content; }
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change] { margin: 0 -10px; padding: 0 10px; }
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change="added"] { background: color-mix(in srgb, var(--jul-editor-code-added) 12%, transparent); }
-[data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change="deleted"] { background: color-mix(in srgb, var(--jul-editor-code-removed) 12%, transparent); }
-@media (max-width: 600px) { [data-jul-editor-plugin="code-workspace-ide"] { grid-template-columns: 1fr !important; } [data-jul-editor-plugin="code-workspace-ide"] aside { max-height: 180px; overflow: auto; border-right: 0 !important; border-bottom: 1px solid var(--jul-editor-code-border); } }
-`;
-
-export interface CodeWorkspaceIDETheme {
-  background: string;
-  sidebar: string;
-  panel: string;
-  foreground: string;
-  muted: string;
-  border: string;
-  accent: string;
-  added: string;
-  removed: string;
-  keyword: string;
-  string: string;
-  comment: string;
-  number: string;
-  type: string;
-  function: string;
-}
-
-export interface CodeWorkspaceIDEClassNames {
-  container?: string;
-  tree?: string;
-  tabs?: string;
-  tab?: string;
-  toolbar?: string;
-  panel?: string;
-  gutter?: string;
-  code?: string;
-  input?: string;
-}
-
-export interface CodeWorkspaceIDEViewProps extends PluginViewProps {
-  className?: string | CodeWorkspaceIDEClassNames;
-  theme?: Partial<CodeWorkspaceIDETheme>;
-  defaultOpenPaths?: string[];
-  defaultActivePath?: string;
-}
-
-const DARK: CodeWorkspaceIDETheme = {
-  background: "#0d1117", sidebar: "#111820", panel: "#0d1117", foreground: "#d5dee8",
-  muted: "#83909e", border: "#26313d", accent: "#ee9b51", added: "#5ebf85", removed: "#e27979",
-  keyword: "#c792ea", string: "#c3e88d", comment: "#718096", number: "#f78c6c", type: "#82aaff", function: "#82aaff",
-};
-
-function highlightedLine(line: string, start: number, ranges: HighlightRange[]): ReactNode[] {
-  const end = start + line.length;
-  const relevant = ranges.filter((range) => range.from < end && range.to > start);
-  const cuts = [0, line.length, ...relevant.flatMap((range) => [Math.max(0, range.from - start), Math.min(line.length, range.to - start)])];
-  const sorted = [...new Set(cuts)].sort((a, b) => a - b);
-  return sorted.slice(0, -1).map((from, index) => {
-    const to = sorted[index + 1]!;
-    const token = relevant.filter((range) => range.from <= start + from && range.to >= start + to)
-      .sort((a, b) => (a.to - a.from) - (b.to - b.from))[0]?.token;
-    return <span key={from} data-jul-editor-token={token} style={token ? { color: `var(--jul-editor-code-token-${token}, var(--jul-editor-code-fg))` } : undefined}>{line.slice(from, to)}</span>;
-  });
-}
-
-function RangeInput({ label, lines, maxLine, onValid, onInvalid }: { label: string; lines?: number[]; maxLine: number; onValid: (lines: number[]) => void; onInvalid: () => void }): ReactNode {
-  const value = lines?.join(", ") ?? "";
-  const [draft, setDraft] = useState(value);
-  const emitted = useRef<string | null>(null);
-  useEffect(() => {
-    if (value !== emitted.current) setDraft(value);
-    emitted.current = null;
-  }, [value]);
-  return <input aria-label={label} value={draft} placeholder="3-7, 11" onChange={(event) => {
-    setDraft(event.target.value);
-    const parsed = parseLineRanges(event.target.value, maxLine);
-    if (parsed) { emitted.current = parsed.join(", "); onValid(parsed); }
-    else onInvalid();
-  }} style={{ width: 100, background: "var(--jul-editor-code-bg)", color: "var(--jul-editor-code-fg)", border: "1px solid var(--jul-editor-code-border)", borderRadius: 4, font: "inherit" }} />;
-}
-
-interface Folder {
-  path: string;
-  folders: Map<string, Folder>;
-  files: CodeWorkspaceFile[];
-}
-
-function fileTree(files: CodeWorkspaceFile[], folders: string[]): Folder {
-  const root: Folder = { path: "", folders: new Map(), files: [] };
-  function folderAt(path: string): Folder {
-    let current = root;
-    for (const part of path.split("/").filter(Boolean)) {
-      const nextPath = current.path ? `${current.path}/${part}` : part;
-      let next = current.folders.get(part);
-      if (!next) current.folders.set(part, (next = { path: nextPath, folders: new Map(), files: [] }));
-      current = next;
-    }
-    return current;
-  }
-  for (const path of folders) folderAt(path);
-  for (const file of files) folderAt(file.path.split("/").slice(0, -1).join("/")).files.push(file);
-  return root;
-}
+export type { CodeWorkspaceIDEClassNames, CodeWorkspaceIDETheme, CodeWorkspaceIDEViewProps } from "./ide-view/types.js";
 
 /** A second, self-styled renderer for the same serializable codeWorkspace block. */
 export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, updateProps, locale = "en", theme, className, defaultOpenPaths, defaultActivePath }: CodeWorkspaceIDEViewProps): ReactNode {
@@ -138,6 +25,8 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   const files = readCodeWorkspaceFiles(block.props);
   const folders = Array.isArray(block.props.folders) ? block.props.folders.filter((path): path is string => typeof path === "string") : [];
   const pinnedPaths = Array.isArray(block.props.pinnedPaths) ? block.props.pinnedPaths.filter((path): path is string => typeof path === "string") : [];
+  const treeOrder = Array.isArray(block.props.treeOrder) ? block.props.treeOrder.filter((path): path is string => typeof path === "string") : [];
+  const treeRanks = new Map(treeOrder.map((path, index) => [path, index]));
   const paths = files.map((file) => file.path);
   const [openPaths, setOpenPaths] = useState<string[]>(() => [...new Set([...(defaultOpenPaths ?? []), ...pinnedPaths, files[0]?.path ?? ""])].filter(Boolean));
   const [activePath, setActivePath] = useState(() => defaultActivePath && paths.includes(defaultActivePath) ? defaultActivePath : files[0]?.path ?? "");
@@ -146,6 +35,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [error, setError] = useState("");
+  const [treeSelection, setTreeSelection] = useState(files[0]?.path ?? "");
   const activeFile = files.find((file) => file.path === activePath) ?? files[0];
   const tabs = [...new Set([...openPaths.filter((path) => paths.includes(path)), ...pinnedPaths.filter((path) => paths.includes(path)), activeFile?.path ?? ""])].filter(Boolean);
   const panelId = useId();
@@ -192,7 +82,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   const codeLines = activeFile?.code.split("\n") ?? [];
   let lineStart = 0;
   const classes = typeof className === "string" ? { container: className } : className ?? {};
-  const colors = { ...DARK, ...theme };
+  const colors = { ...WORKSPACE_PALETTE, panel: WORKSPACE_PALETTE.background, ...theme };
   const style = {
     "--jul-editor-code-bg": colors.background, "--jul-editor-code-sidebar": colors.sidebar,
     "--jul-editor-code-panel": colors.panel, "--jul-editor-code-fg": colors.foreground,
@@ -202,10 +92,6 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
     "--jul-editor-code-token-keyword": colors.keyword, "--jul-editor-code-token-string": colors.string,
     "--jul-editor-code-token-comment": colors.comment, "--jul-editor-code-token-number": colors.number,
     "--jul-editor-code-token-type": colors.type, "--jul-editor-code-token-function": colors.function,
-    display: "grid", gridTemplateColumns: "minmax(205px, 26%) minmax(0, 1fr)", minHeight: 320,
-    background: "var(--jul-editor-code-bg)", color: "var(--jul-editor-code-fg)",
-    border: "1px solid var(--jul-editor-code-border)", borderRadius: classes.container ? undefined : 10,
-    font: classes.container ? undefined : "12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace", overflow: "hidden",
   } as CSSProperties;
 
   function openFile(path: string): void {
@@ -251,7 +137,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
       const parts = file.path.split("/");
       for (let count = 1; count < parts.length; count++) allFolders.add(parts.slice(0, count).join("/"));
     }
-    const invalid = nameError(name) ?? (paths.includes(path) || allFolders.has(path) ? t("That name is already in use.", "이미 사용 중인 이름입니다.") : null);
+    const invalid = nameError(name) ?? (paths.includes(path) || allFolders.has(path) ? t("That name is already in use.", "이미 사용 중인 이름이에요.") : null);
     if (invalid) {
       setError(invalid);
       return;
@@ -268,12 +154,8 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
 
   function creationInput(parent: string): ReactNode {
     if (!creating || creating.parent !== parent) return null;
-    return <input autoFocus aria-label={creating.kind === "folder" ? t("New folder name", "새 폴더 이름") : t("New file name", "새 파일 이름")} value={nameDraft}
-      onChange={(event) => setNameDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") { event.preventDefault(); commitCreate(); }
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setCreating(null); }
-      }} />;
+    return <div style={{ display: "flex", gap: 2 }}><NameInput ariaLabel={creating.kind === "folder" ? t("New folder name", "새 폴더 이름") : t("New file name", "새 파일 이름")} value={nameDraft} onChange={setNameDraft}
+      onCommit={commitCreate} onCancel={() => setCreating(null)} saveLabel={t("Save name", "이름 저장")} saveTitle={t("Save name · Enter", "이름 저장 · Enter")} /></div>;
   }
 
   function togglePin(path: string): void {
@@ -295,13 +177,13 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   function moveEntry(from: string, to: string): boolean {
     if (!editable) return false;
     const moved = moveWorkspaceEntry(files, folders, from, to);
-    if (!moved) { setError(t("That path is already in use or cannot be moved there.", "이미 사용 중이거나 옮길 수 없는 경로입니다.")); return false; }
+    if (!moved) { setError(t("That path is already in use or cannot be moved there.", "이미 사용 중이거나 옮길 수 없는 경로예요.")); return false; }
     const sourceFile = files.find((file) => file.path === from);
     const nextFiles = sourceFile
       ? moved.files.map((file) => file.path === to ? { ...file, language: inferLanguage(to) } : file)
       : moved.files;
     const remap = (path: string) => remapWorkspacePath(path, from, to);
-    updateProps?.({ files: nextFiles as unknown as Json, folders: moved.folders, pinnedPaths: pinnedPaths.map(remap) });
+    updateProps?.({ files: nextFiles as unknown as Json, folders: moved.folders, pinnedPaths: pinnedPaths.map(remap), treeOrder: [...new Set(treeOrder.map(remap))] });
     setOpenPaths((current) => current.map(remap));
     setActivePath((current) => remap(current));
     setError("");
@@ -319,12 +201,8 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   }
 
   function renameInput(path: string): ReactNode {
-    return renaming === path && <input autoFocus aria-label={t(`Rename ${path}`, `${path} 이름 변경`)} value={renameDraft}
-      onChange={(event) => setRenameDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") { event.preventDefault(); commitRename(); }
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); setRenaming(null); }
-      }} />;
+    return renaming === path && <div style={{ display: "flex", minWidth: 0, gap: 2 }}><NameInput ariaLabel={t(`Rename ${path}`, `${path} 이름 변경`)} value={renameDraft} onChange={setRenameDraft}
+      onCommit={commitRename} onCancel={() => setRenaming(null)} saveLabel={t("Save name", "이름 저장")} saveTitle={t("Save name · Enter", "이름 저장 · Enter")} /></div>;
   }
 
   function dragTo(event: DragEvent, targetFolder: string): void {
@@ -336,34 +214,75 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
     moveEntry(from, targetFolder ? `${targetFolder}/${name}` : name);
   }
 
+  function reorderTree(siblings: string[], from: string, to: string): void {
+    if (!editable || !siblings.includes(from) || from === to) return;
+    // Moving a focused row (or disabling its arrow) can drop browser focus onto the body.
+    focusPathRef.current = from;
+    setTreeSelection(from);
+    const movedSiblings = new Set(siblings);
+    updateProps?.({ treeOrder: [...treeOrder.filter((path) => !movedSiblings.has(path)), ...reorder(siblings, from, to)] });
+  }
+
+  function treeKey(event: KeyboardEvent, path: string, siblings: string[]): void {
+    if (event.key === "F2") beginRename(path);
+    if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = siblings[siblings.indexOf(path) + (event.key === "ArrowUp" ? -1 : 1)];
+    if (target) reorderTree(siblings, path, target);
+  }
+
   function renderFolder(folder: Folder): ReactNode {
+    const entries = folderEntries(folder, treeRanks);
+    const siblings = entries.map((entry) => entry.path);
     return <ul style={{ listStyle: "none", margin: 0, paddingLeft: folder.path ? 12 : 0 }}>
-      {[...folder.folders].map(([name, child]) => <li key={child.path}>
-        <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
-          {renaming === child.path ? renameInput(child.path) : <button type="button" aria-label={child.path} draggable={editable}
-            onDoubleClick={() => beginRename(child.path)} onKeyDown={(event) => { if (event.key === "F2") beginRename(child.path); }}
-            onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData(DRAG_TYPE, child.path); event.dataTransfer.effectAllowed = "move"; }}
-            onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDrop={(event) => dragTo(event, child.path)}
-            style={{ flex: 1, minWidth: 0, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</button>}
-          {editable && <><button type="button" aria-label={t(`New folder in ${child.path}`, `${child.path}에 새 폴더`)} title={t(`New folder in ${child.path}`, `${child.path}에 새 폴더`)} onClick={(event) => beginCreate("folder", child.path, event.currentTarget)} style={{ flex: "0 0 22px", padding: 1 }}>▣</button><button type="button" aria-label={t(`New file in ${child.path}`, `${child.path}에 새 파일`)} title={t(`New file in ${child.path}`, `${child.path}에 새 파일`)} onClick={(event) => beginCreate("file", child.path, event.currentTarget)} style={{ flex: "0 0 22px", padding: 1 }}>＋</button></>}
-        </div>
-        {creationInput(child.path)}{renderFolder(child)}
-      </li>)}
-      {folder.files.map((file) => <li key={file.path} style={{ display: "flex", alignItems: "center" }}
-        onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }}
-        onDrop={(event) => { event.preventDefault(); event.stopPropagation(); }}>
-        {renaming === file.path ? renameInput(file.path) : <button type="button" aria-label={file.path} aria-current={file.path === activeFile?.path ? "page" : undefined} onClick={() => openFile(file.path)}
-          onDoubleClick={() => beginRename(file.path)} onKeyDown={(event) => { if (event.key === "F2") beginRename(file.path); }} draggable={editable}
-          onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData(DRAG_TYPE, file.path); event.dataTransfer.effectAllowed = "move"; }}
-          style={{ flex: 1, textAlign: "left" }}>{file.path.split("/").at(-1)}</button>}
-        {editable && <input type="checkbox" aria-label={t(`Pin ${file.path}`, `${file.path} 고정`)} checked={pinnedPaths.includes(file.path)} onChange={() => togglePin(file.path)} style={{ marginLeft: "auto" }} />}
-      </li>)}
+      {entries.map((entry, index) => {
+        const isFolder = "folders" in entry;
+        const path = entry.path;
+        return <li key={path}>
+          <div data-jul-editor-tree-entry={path} data-entry-kind={isFolder ? "folder" : "file"} style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}
+            onDragOver={(event) => { if (editable && event.dataTransfer.types.includes(DRAG_TYPE)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "move"; } }}
+            onDrop={(event) => {
+              if (!editable) return;
+              const from = event.dataTransfer.getData(DRAG_TYPE);
+              const rect = event.currentTarget.getBoundingClientRect();
+              const nearEdge = event.clientY > 0 && (event.clientY < rect.top + 6 || event.clientY > rect.bottom - 6);
+              if (isFolder && !nearEdge) { dragTo(event, path); return; }
+              event.preventDefault(); event.stopPropagation();
+              reorderTree(siblings, from, path);
+            }}>
+            {renaming === path ? renameInput(path) : <button type="button" aria-label={path}
+              aria-current={!isFolder && path === activeFile?.path ? "page" : undefined} draggable={editable}
+              title={editable ? t("Double-click to rename · Alt+↑/↓ to reorder", "더블 클릭으로 이름 변경 · Alt+↑/↓로 순서 변경") : path}
+              onFocus={() => setTreeSelection(path)}
+              onClick={() => { setTreeSelection(path); if (!isFolder) openFile(path); }}
+              onDoubleClick={() => beginRename(path)} onKeyDown={(event) => treeKey(event, path, siblings)}
+              onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData(DRAG_TYPE, path); event.dataTransfer.effectAllowed = "move"; }}
+              style={{ flex: 1, minWidth: 0, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{path.split("/").at(-1)}</button>}
+            {/* Reserve the arrow space so focusing a file cannot move the drag target. */}
+            {editable && !renaming && <>
+              <button type="button" aria-label={t(`Move ${path} up`, `${path} 위로 이동`)} disabled={index === 0} onClick={() => reorderTree(siblings, path, siblings[index - 1]!)} style={{ padding: 1, visibility: treeSelection === path ? "visible" : "hidden" }}>↑</button>
+              <button type="button" aria-label={t(`Move ${path} down`, `${path} 아래로 이동`)} disabled={index === entries.length - 1} onClick={() => reorderTree(siblings, path, siblings[index + 1]!)} style={{ padding: 1, visibility: treeSelection === path ? "visible" : "hidden" }}>↓</button>
+            </>}
+            {editable && (isFolder ? <>
+              <button type="button" aria-label={t(`New folder in ${path}`, `${path}에 새 폴더`)} title={t(`New folder in ${path}`, `${path}에 새 폴더`)} onClick={(event) => beginCreate("folder", path, event.currentTarget)} style={{ flex: "0 0 22px", padding: 1 }}>▣</button>
+              <button type="button" aria-label={t(`New file in ${path}`, `${path}에 새 파일`)} title={t(`New file in ${path}`, `${path}에 새 파일`)} onClick={(event) => beginCreate("file", path, event.currentTarget)} style={{ flex: "0 0 22px", padding: 1 }}>＋</button>
+            </> : <input type="checkbox" aria-label={t(`Pin ${path}`, `${path} 고정`)} checked={pinnedPaths.includes(path)} onChange={() => togglePin(path)} style={{ marginLeft: "auto" }} />)}
+          </div>
+          {isFolder && <>{creationInput(path)}{renderFolder(entry)}</>}
+        </li>;
+      })}
     </ul>;
+  }
+
+  function reorderTabs(from: string, to: string): void {
+    setOpenPaths(reorder(tabs, from, to));
   }
 
   return <section className={classes.container} data-jul-editor-plugin="code-workspace-ide" aria-label={locale === "ko" ? "코드 작업 공간" : "Code Workspace"} style={style} onKeyDown={controls.onKeyDown} onPointerDown={controls.onPointerDown}>
     <style>{IDE_CSS}</style>
-    <aside className={classes.tree} ref={asideRef} aria-label={locale === "ko" ? "파일" : "Files"} style={{ background: "var(--jul-editor-code-sidebar)", borderRight: "1px solid var(--jul-editor-code-border)", padding: 10, minWidth: 0 }}
+    {typeof block.props.title === "string" && block.props.title && <header data-jul-editor-workspace-title><span aria-hidden="true">{"</>"}</span>{block.props.title}</header>}
+    <aside className={classes.tree} ref={asideRef} aria-label={locale === "ko" ? "파일" : "Files"}
       onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_TYPE)) { event.preventDefault(); event.stopPropagation(); } }}
       onDrop={(event) => dragTo(event, "")}>
       <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, whiteSpace: "nowrap" }}>
@@ -376,7 +295,17 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
     </aside>
     <div style={{ minWidth: 0, background: "var(--jul-editor-code-panel)" }}>
       <div className={classes.tabs} role="tablist" aria-label={locale === "ko" ? "열린 파일" : "Open files"} style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--jul-editor-code-border)" }}>
-        {tabs.map((path, index) => <button className={classes.tab} key={path} id={`${panelId}-tab-${index}`} type="button" role="tab" aria-label={path} aria-selected={path === activeFile?.path} aria-controls={`${panelId}-panel`} onClick={() => openFile(path)}>{path.split("/").at(-1)}</button>)}
+        {tabs.map((path, index) => <button className={classes.tab} key={path} id={`${panelId}-tab-${index}`} type="button" role="tab" aria-label={path} aria-selected={path === activeFile?.path} aria-controls={`${panelId}-panel`} onClick={() => openFile(path)} draggable={editable}
+          title={editable ? t("Drag to reorder · Alt+←/→", "드래그로 순서 변경 · Alt+←/→") : path}
+          onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData(TAB_DRAG_TYPE, path); event.dataTransfer.effectAllowed = "move"; }}
+          onDragOver={(event) => { if (editable && event.dataTransfer.types.includes(TAB_DRAG_TYPE)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "move"; } }}
+          onDrop={(event) => { event.preventDefault(); event.stopPropagation(); if (editable) reorderTabs(event.dataTransfer.getData(TAB_DRAG_TYPE), path); }}
+          onKeyDown={(event) => {
+            if (!editable || !event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+            event.preventDefault(); event.stopPropagation();
+            const target = tabs[index + (event.key === "ArrowLeft" ? -1 : 1)];
+            if (target) reorderTabs(path, target);
+          }}>{path.split("/").at(-1)}</button>)}
       </div>
       {activeFile && <div className={classes.toolbar} data-jul-editor-code-toolbar style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: "5px 10px", padding: "6px 10px", borderBottom: "1px solid var(--jul-editor-code-border)", color: "var(--jul-editor-code-muted)", minWidth: 0 }}>
         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={activeFile.path}>{activeFile.path}</span>
@@ -386,7 +315,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
           <label style={{ whiteSpace: "nowrap" }}>{locale === "ko" ? "삭제" : "Deleted"} <RangeInput key={`removed-${activeFile.path}`} label={t("Deleted line ranges", "삭제된 줄 범위")} lines={activeFile.removedLines} maxLine={codeLines.length} onValid={(removedLines) => { setError(""); updateFile(setMarkedLines(activeFile, "removedLines", removedLines)); }} onInvalid={() => setError(t("Invalid line range.", "올바른 줄 범위를 입력하세요."))} /></label>
         </div>}
       </div>}
-      <div className={classes.panel} id={`${panelId}-panel`} role="tabpanel" aria-labelledby={activeFile ? `${panelId}-tab-${tabs.indexOf(activeFile.path)}` : undefined} style={{ display: "flex", minHeight: 280, height: 320, overflow: "hidden" }}>
+      <div className={classes.panel} id={`${panelId}-panel`} role="tabpanel" aria-labelledby={activeFile ? `${panelId}-tab-${tabs.indexOf(activeFile.path)}` : undefined} style={{ display: "flex", height: Math.min(320, Math.max(196, codeLines.length * 20 + 32)), overflow: "hidden" }}>
         {activeFile ? <>
           <div className={classes.gutter} ref={gutterRef} data-jul-editor-code-gutter style={{ flex: editable ? "0 0 92px" : "0 0 64px", color: "var(--jul-editor-code-muted)", padding: "10px 8px", overflow: "hidden" }}>
             {codeLines.map((_, index) => {
@@ -415,10 +344,22 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
                 return <span key={index} data-jul-editor-code-row={index + 1} data-change={lineChange(activeFile, index + 1)} style={{ display: "block", height: 20 }}>{content.length ? content : " "}</span>;
               })}</code>
             </pre>
-            {editable && <textarea className={[classes.code, classes.input].filter(Boolean).join(" ") || undefined} aria-label={locale === "ko" ? "코드" : "Code"} value={activeFile.code} spellCheck={false} wrap="off"
+            {editable && <textarea className={[classes.code, classes.input].filter(Boolean).join(" ") || undefined} aria-label={locale === "ko" ? "코드" : "Code"} value={activeFile.code} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off"
               ref={codeRef}
               onChange={(event) => updateFile({ code: event.target.value })}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                  const textarea = event.currentTarget;
+                  const prefix = textarea.value.slice(0, textarea.selectionStart).split("\n").at(-1) ?? "";
+                  const indent = prefix.match(/^[ \t]+/)?.[0];
+                  // Native insertion keeps the newline and its indentation together in browser undo history.
+                  if (indent && textarea.ownerDocument.execCommand?.("insertText", false, "\n" + indent)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                  return;
+                }
                 // Home / End move the caret to the line's start / end, as in a code editor. Left to the
                 // browser, macOS treats them as "scroll to the top / bottom", and inside the editable
                 // document that scrolls the whole page while the caret stays put.
@@ -456,7 +397,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
               onScroll={(event) => { if (previewRef.current) { previewRef.current.scrollTop = event.currentTarget.scrollTop; previewRef.current.scrollLeft = event.currentTarget.scrollLeft; } if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", boxSizing: "border-box", resize: "none", padding: 10, border: 0, background: "transparent", color: "transparent", WebkitTextFillColor: "transparent", caretColor: "var(--jul-editor-code-accent)", font: classes.code || classes.input ? undefined : "inherit", lineHeight: "20px", whiteSpace: "pre", overflow: "auto" }} />}
           </div>
-        </> : <p>{locale === "ko" ? "아직 파일이 없습니다" : "No files yet"}</p>}
+        </> : <p>{locale === "ko" ? "아직 파일이 없어요" : "No files yet"}</p>}
       </div>
     </div>
   </section>;

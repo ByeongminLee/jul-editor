@@ -282,7 +282,7 @@ test("showcase drag handle reorders a block through the editor canvas", async ({
   await preset(page, "Terminal").click();
   await expect(page.locator("[data-id=t-title]")).toBeVisible();
   // The sticky site header would cover a block scrolled to the very top, so center the list first.
-  await page.locator("[data-id=t-list]").evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.locator("[data-id=t-list]").evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.locator("[data-id=t-list]").hover();
   await expect(page.locator(".drag-handle")).toBeVisible();
   const grip = await page.locator(".drag-handle").boundingBox();

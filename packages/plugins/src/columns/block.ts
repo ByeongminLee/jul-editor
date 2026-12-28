@@ -5,12 +5,13 @@
 // Backspace/Enter/indent from merging or splitting across a column boundary.
 //
 // Layout is host CSS (see COLUMNS_CSS): the children container of `columns` becomes a flex row.
-// Equal widths only for now; per-column width needs a resize handle plus a `width` prop (see report).
+// Each column may carry `props.width` (a percentage, see widths.ts). Missing means an equal share, so
+// documents saved before widths existed open unchanged. The drag handle lives in column-view.tsx.
 //
 // Serde: HTML is lossless (`<div data-jul-editor-type="columns">` of `column` divs). Markdown has no
 // column syntax, so it flattens column after column and reports the lossy reason `columns-flattened`.
 import { defineBlock, newId } from "@jul-editor/core";
-import type { Block, Editor } from "@jul-editor/core";
+import type { Block, Editor, Json } from "@jul-editor/core";
 import { blocksFromHTML } from "../notion-shared/html-parse.js";
 import type { SlashItem } from "../slash.js";
 
@@ -26,16 +27,26 @@ export function createColumnsBlock(count = 2): Block {
   return { id: newId(), type: "columns", props: {}, children: Array.from({ length: n }, () => newColumn()) };
 }
 
+/** A column's stored width (percent), or undefined when it has none. */
+export function columnWidthOf(props: Record<string, Json>): number | undefined {
+  const w = props.width;
+  return typeof w === "number" && Number.isFinite(w) && w > 0 && w < 100 ? w : undefined;
+}
+
 export const columnBlock = defineBlock({
   type: "column",
   content: "none",
   children: "any",
+  decorated: true,
   parent: ["columns"],
   isolating: true,
   indentable: false,
   props: {},
   toMarkdown: (_block, ctx) => ctx.children(),
-  toHTML: (_block, ctx) => `<div data-jul-editor-type="column">${ctx.children()}</div>`,
+  toHTML: (block, ctx) => {
+    const w = columnWidthOf(block.props);
+    return `<div data-jul-editor-type="column"${w === undefined ? "" : ` data-width="${w}"`}>${ctx.children()}</div>`;
+  },
   toText: (_block, ctx) => ctx.children(),
 });
 
@@ -59,7 +70,10 @@ export const columnsBlock = defineBlock({
       if (cols.length === 0) return null; // not ours (or empty): fall back to generic unwrapping
       const children = cols.slice(0, MAX_COLUMNS).map((c) => {
         const blocks = blocksFromHTML(c, ctx);
-        return newColumn(blocks.length ? blocks : [emptyParagraph()]);
+        const width = columnWidthOf({ width: Number(c.getAttribute("data-width")) || 0 });
+        const col = newColumn(blocks.length ? blocks : [emptyParagraph()]);
+        if (width !== undefined) col.props = { width };
+        return col;
       });
       return { id: newId(), type: "columns", props: {}, children };
     },
@@ -70,6 +84,20 @@ export const columnsBlocks = [columnsBlock, columnBlock];
 
 function isBlankParagraph(r: { type: string; content?: unknown[]; childIds: string[] } | undefined): boolean {
   return r?.type === "paragraph" && !r.content?.length && !r.childIds.length;
+}
+
+/** Sets widths for the given columns of one `columns` block (percentages; undefined clears the width). One undo step. */
+export function setColumnWidths(editor: Editor, columnsId: string, widths: Array<number | undefined>): void {
+  const rec = editor.getState().store.records.get(columnsId);
+  if (!rec || rec.type !== "columns") return;
+  editor.update((tx) => {
+    let t = tx;
+    rec.childIds.forEach((colId, i) => {
+      const w = widths[i];
+      t = t.setProps(colId, { width: w === undefined ? undefined : w });
+    });
+    return t;
+  });
 }
 
 /** Adds an empty column at the end (no-op at MAX_COLUMNS). Returns the new column id. */

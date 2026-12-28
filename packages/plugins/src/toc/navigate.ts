@@ -4,10 +4,21 @@
 import type { Editor } from "@jul-editor/core";
 import { collapsedToggleAncestors, setToggleOpen } from "../toggle/block.js";
 
+/** Indexes the first wrapper for each block ID, excluding nested views in an editor. */
+export function indexBlockElements(root: ParentNode): Map<string, HTMLElement> {
+  const blocks = new Map<string, HTMLElement>();
+  const scope = "[data-jul-editor-view],[data-jul-editor-root]";
+  const scoped = root instanceof Element && root.matches(scope);
+  for (const el of root.querySelectorAll<HTMLElement>("[data-jul-editor-block]")) {
+    const id = el.getAttribute("data-id");
+    if (id !== null && !blocks.has(id) && (!scoped || el.closest(scope) === root)) blocks.set(id, el);
+  }
+  return blocks;
+}
+
 /** The rendered wrapper of block `id` under `root`, matched on the data-id attribute. */
 export function findBlockEl(root: ParentNode, id: string): HTMLElement | null {
-  for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-jul-editor-block]"))) if (el.getAttribute("data-id") === id) return el;
-  return null;
+  return indexBlockElements(root).get(id) ?? null;
 }
 
 export interface NavigateOptions {
@@ -28,5 +39,18 @@ export function navigateToHeading(editor: Editor, id: string, opts: NavigateOpti
 
 /** Read-only variant (no editor): scrolls the heading wrapper inside `root` into view. */
 export function scrollToHeading(root: ParentNode, id: string, behavior: ScrollBehavior = "smooth"): void {
-  findBlockEl(root, id)?.scrollIntoView?.({ behavior, block: "start" });
+  const heading = findBlockEl(root, id);
+  if (!heading) return;
+  let expanded = false;
+  for (let el = heading.parentElement; el && el !== root; el = el.parentElement) {
+    if (!el.matches('[data-jul-editor-open="false"]')) continue;
+    const button = el.querySelector<HTMLButtonElement>(':scope > [data-toggle-chevron], :scope > [data-jul-editor-decoration] [data-toggle-chevron]');
+    if (button) {
+      button.click();
+      expanded = true;
+    }
+  }
+  const scroll = () => heading.scrollIntoView?.({ behavior, block: "start" });
+  if (expanded && typeof requestAnimationFrame === "function") requestAnimationFrame(scroll);
+  else scroll();
 }

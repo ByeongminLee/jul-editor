@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Inline } from "../model/types.js";
 import { CONTENT_ATTR } from "./dom.js";
 import { buildContentDOM } from "./inline-dom.js";
-import { domFromPoint, pointFromDOM } from "./selection.js";
+import { domFromPoint, pointFromDOM, readDOMSelection } from "./selection.js";
 
 function contentDiv(inlines: Inline[]): HTMLElement {
   const root = document.createElement("div");
@@ -65,4 +65,48 @@ describe("selection: domFromPoint / pointFromDOM round-trip", () => {
     const point = pointFromDOM(root, textNode, 2);
     expect(point).toEqual({ blockId: "b1", offset: 2 });
   });
+});
+
+it("rejects foreign and crossing selections with matching block ids", () => {
+  const a = contentDiv([{ type: "text", text: "a" }]);
+  const b = contentDiv([{ type: "text", text: "b" }]);
+  const root = a.parentElement!.parentElement!;
+  const other = b.parentElement!.parentElement!;
+  document.body.append(root, other);
+  const sel = document.getSelection()!;
+  sel.selectAllChildren(b);
+  expect(readDOMSelection(root)).toBeNull();
+  sel.setBaseAndExtent(a.firstChild!, 0, b.firstChild!, 1);
+  expect(readDOMSelection(root)).toBeNull();
+  expect(readDOMSelection(other)).toBeNull();
+  root.remove();
+  other.remove();
+});
+
+it("reads the selection from the root document", () => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  const container = contentDiv([{ type: "text", text: "x" }]).parentElement!.parentElement!;
+  const root = frame.contentDocument!.body.appendChild(frame.contentDocument!.importNode(container, true));
+  const content = root.querySelector(`[${CONTENT_ATTR}]`)!;
+  frame.contentDocument!.getSelection()!.collapse(content.firstChild!, 1);
+  expect(readDOMSelection(root)).toMatchObject({ anchor: { blockId: "b1", offset: 1 } });
+  frame.remove();
+});
+
+it("counts a displayed mention as one unit in reverse selections", () => {
+  const content = contentDiv([]);
+  const root = content.parentElement!.parentElement!;
+  document.body.append(root);
+  content.innerHTML = 'a<span data-mention="">April</span>b';
+  const chip = content.children[0]!;
+  for (const label of ["April", "Renamed", "No access"]) {
+    chip.textContent = label;
+    document.getSelection()!.setBaseAndExtent(chip.firstChild!, 4, chip.firstChild!, 0);
+    expect(readDOMSelection(root)).toMatchObject({ anchor: { offset: 2 }, focus: { offset: 1 } });
+    expect(pointFromDOM(root, chip, 1)?.offset).toBe(2);
+  }
+  chip.setAttribute("data-mention-shown", "No access");
+  chip.textContent += "!";
+  expect(pointFromDOM(root, chip.firstChild!, 10)?.offset).toBe(3);
+  root.remove();
 });

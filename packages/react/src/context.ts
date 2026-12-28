@@ -4,7 +4,7 @@
 // behavior lives here -- it only observes @jul-editor/core's own Editor/EditorState
 // (nothing in React adds editing behavior; it only wraps core).
 
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Block, Doc, Editor as CoreEditor, EditorState, Json, Registry } from "@jul-editor/core";
 import { createContext, useContext } from "react";
 import { EN_LABELS } from "./labels.js";
@@ -19,7 +19,21 @@ export interface VoidRendererProps {
   selected: boolean;
   updateProps: (patch: Record<string, Json | undefined>) => void;
   locale?: Locale;
+  /** True while the enclosing <Editor readOnly> is read-only: hide edit controls (the same
+   * contract the saved-document view passes as `readOnly: true`). */
+  readOnly?: boolean;
 }
+
+/** What this package's own block views accept, so one `renderers` map serves both surfaces: the editor's
+ * props, or the saved-document view's (no editor; a text block's rendered body as `children`). */
+export interface BundledViewProps extends Omit<VoidRendererProps, "editor" | "block"> {
+  block: VoidRendererProps["block"] & Pick<Block, "content">;
+  editor?: CoreEditor;
+  children?: ReactNode;
+}
+
+/** One renderer map for both surfaces, e.g. `const views: SharedRenderers = { image: ImageView }`. */
+export type SharedRenderers = Record<string, (props: BundledViewProps) => ReactNode>;
 
 /** getSnapshot/subscribe pair for the current EditorState, usable before the
  * real core editor exists (SSR / pre-mount: seeded with a plain `fromDoc`
@@ -146,6 +160,9 @@ export interface EditorContextValue {
   lastEmittedDocRef: { current: Doc | undefined };
   /** onChange values awaiting the controlled parent's latest value. */
   pendingDocsRef: { current: WeakSet<Doc> };
+  /** Read once, when the core editor is created; later changes reach it through
+   * ReadOnlyContext + editor.setReadOnly (see EditorContent). */
+  readOnlyRef: { current: boolean };
   /** An already-constructed core Editor. Its existing root remains mounted
    * outside Editor.Content, while toolbar, menu, drag, and hook behavior bind
    * to that root through getRoot(). */
@@ -172,3 +189,7 @@ export function useEditorContext(hookName: string): EditorContextValue {
 export const LabelsContext = /* @__PURE__ */ createContext<Labels>(EN_LABELS);
 
 export const LocaleContext = /* @__PURE__ */ createContext<Locale>("en");
+
+/** `<Editor readOnly>`. Its own context, not part of EditorContext, for the same reason as
+ * LabelsContext: flipping it must not recreate the core editor. */
+export const ReadOnlyContext = /* @__PURE__ */ createContext<boolean>(false);

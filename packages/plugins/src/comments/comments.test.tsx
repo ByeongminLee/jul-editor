@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBroadcastCommentAdapter, createMemoryCommentAdapter } from "./adapter.js";
 import { createCommentsController } from "./controller.js";
 import { addCommentMark, commentMark, findCommentRanges, threadIdsAtPoint } from "./mark.js";
-import { AddCommentButton, CommentsPanel, CommentsProvider } from "./react.js";
+import { AddCommentButton, CommentsPanel, CommentsProvider, KO_COMMENT_LABELS } from "./react.js";
 import type { CommentAuthor } from "./types.js";
 
 const registry = createRegistry({ blocks: coreBlocks, inlines: coreInlines, marks: [...coreMarks, commentMark] });
@@ -79,7 +79,7 @@ describe("comment mark anchoring", () => {
     editor.update((tx) => tx.setSelection(sel("p1", 6, 11)));
     expect(c.beginDraft()).toBe(true);
     const thread = await c.submitDraft("why brave?");
-    expect(thread?.anchor).toEqual({ type: "text", quote: "brave" });
+    expect(thread?.anchor).toEqual({ type: "text", quote: "brave", ranges: [{ blockId: "p1", from: 6, to: 11 }] });
     expect(c.getState().threads[0]).toMatchObject({ detached: false });
 
     editor.update((tx) => tx.deleteRange(sel("p1", 5, 11)).setSelection(sel("p1", 5)));
@@ -312,4 +312,12 @@ describe("components", () => {
     fireEvent.click(element.querySelector('[data-mark-thread-id="t1"]')!);
     await waitFor(() => expect(document.querySelector('[data-thread-id="t1"]')?.hasAttribute("data-selected")).toBe(true));
   });
+});
+
+it("uses conversational Korean for comment notices", () => {
+  expect(KO_COMMENT_LABELS.empty).toBe("댓글이 없어요. 글을 선택해서 추가하세요.");
+  expect(KO_COMMENT_LABELS.placeholderNew).toBe("댓글을 작성하세요.");
+  expect(KO_COMMENT_LABELS.placeholderReply).toBe("답글을 작성하세요.");
+  expect(KO_COMMENT_LABELS.detached).toContain("어요");
+  expect(KO_COMMENT_LABELS.createFailed).toContain("못했어요");
 });

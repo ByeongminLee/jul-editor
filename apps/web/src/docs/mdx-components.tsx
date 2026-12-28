@@ -3,12 +3,23 @@ import { createPortal } from "react-dom";
 import { Code } from "../components/code-block.js";
 import { DocsStyleAnatomy } from "../components/docs/style-anatomy.js";
 import { DocsLive, DocsLiveDiff, type DocsChartKind } from "../components/docs/live.js";
+import { DocsCommentsReader } from "../components/docs/comments-canvas.js";
 import { useSiteSettings } from "../app/site-settings.js";
+
+const pluginExamples = {
+  "collaboration": lazy(() => import("../components/docs/review-canvas.js").then((m) => ({ default: m.CollaborationCanvas }))),
+  "comments": lazy(() => import("../components/docs/review-canvas.js").then((m) => ({ default: m.CommentsCanvas }))),
+  "suggestions": lazy(() => import("../components/docs/review-canvas.js").then((m) => ({ default: m.SuggestionsCanvas }))),
+  "notion-blocks": lazy(() => import("../components/docs/block-examples.js").then((m) => ({ default: m.NotionCanvas }))),
+  "links-embeds": lazy(() => import("../components/docs/block-examples.js").then((m) => ({ default: m.LinksCanvas }))),
+  "pages-docx": lazy(() => import("../pages/showcase/docx-editor.js").then((m) => ({ default: m.DocxEditor }))),
+};
 
 const Customization = lazy(() => import("../components/docs/customization-canvas.js").then((m) => ({ default: m.DocsCustomizationCanvas })));
 const Feature = lazy(() => import("../components/docs/feature-canvas.js").then((m) => ({ default: m.DocsFeatureCanvas })));
 const Plugin = lazy(() => import("../components/docs/plugin-canvas.js").then((m) => ({ default: m.DocsPluginCanvas })));
 const ChartCustomization = lazy(() => import("../components/docs/chart-customization-canvas.js").then((m) => ({ default: m.DocsChartCustomizationCanvas })));
+const Stream = lazy(() => import("../components/docs/stream-canvas.js"));
 const CodeWorkspace = lazy(() => import("../components/docs/code-workspace-canvas.js").then((m) => ({ default: m.DocsCodeWorkspaceCanvas })));
 const MenuCustomization = lazy(() => import("../components/docs/menu-customization-canvas.js").then((m) => ({ default: m.DocsMenuCustomizationCanvas })));
 const View = lazy(() => import("../components/docs/view-canvas.js").then((m) => ({ default: m.DocsViewCanvas })));
@@ -53,13 +64,23 @@ function DemoSlot({ slotKey, children }: { slotKey: string; children: ReactNode 
   return register ? <div ref={ref} /> : <>{children}</>;
 }
 
-function DemoContent({ example }: { example: "composition" | "formats" | "tags" | "typography" | "toolbar" | "style-slots" | "custom-blocks" | "menus" | "menus-custom" | "view" | "tables" | "media" | "state" | "extension-api" | "diagram" | "data-table" | "code-blocks" | "code-workspace" | "code-workspace-ide" | "chart-customization" | "diff" }) {
+function isPluginExample(example: string): example is keyof typeof pluginExamples {
+  return Object.hasOwn(pluginExamples, example);
+}
+
+function DemoContent({ example }: { example: keyof typeof pluginExamples | "composition" | "formats" | "tags" | "typography" | "toolbar" | "style-slots" | "custom-blocks" | "menus" | "menus-custom" | "view" | "tables" | "media" | "state" | "extension-api" | "diagram" | "data-table" | "code-blocks" | "stream" | "code-workspace" | "code-workspace-ide" | "chart-customization" | "diff" | "comments-readonly" }) {
   const { locale } = useSiteSettings();
+  if (isPluginExample(example)) {
+    const Example = pluginExamples[example];
+    return <Suspense fallback={<div className="docs-live-loading">{locale === "ko" ? "예제 불러오는 중…" : "Loading example…"}</div>}><Example locale={locale} /></Suspense>;
+  }
   if (example === "diff") return <DocsLiveDiff locale={locale} />;
+  if (example === "comments-readonly") return <DocsCommentsReader locale={locale} />;
   if (example === "composition" || example === "formats" || example === "tags") return <DocsLive example={example} locale={locale} chartKind="bar" />;
   return <Suspense fallback={<div className="docs-live-loading">{locale === "ko" ? "예제 불러오는 중…" : "Loading example…"}</div>}>
     {example === "typography" || example === "toolbar" || example === "custom-blocks"
       ? <Customization example={example} locale={locale} />
+      : example === "stream" ? <Stream locale={locale} />
       : example === "style-slots" ? <StyleSlots locale={locale} />
         : example === "chart-customization" ? <ChartCustomization locale={locale} />
         : example === "code-workspace" || example === "code-workspace-ide" ? <CodeWorkspace locale={locale} variant={example === "code-workspace-ide" ? "ide" : "basic"} />

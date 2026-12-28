@@ -5,7 +5,7 @@ export { tocBlock, tocSlashItem, readToc, parseTocMarker } from "./block.js";
 export type { TocProps } from "./block.js";
 export { extractOutline, extractOutlineFromDoc, headingLevelOf, outlineEqual, pickActiveIndex } from "./outline.js";
 export type { OutlineEntry, OutlineOptions } from "./outline.js";
-export { findBlockEl, navigateToHeading, scrollToHeading } from "./navigate.js";
+export { findBlockEl, indexBlockElements, navigateToHeading, scrollToHeading } from "./navigate.js";
 export { TocView } from "./toc-view.js";
 export type { TocViewProps, TocClassNames } from "./toc-view.js";
 export { TocSidebar, TOC_CSS } from "./toc-sidebar.js";

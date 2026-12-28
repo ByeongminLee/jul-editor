@@ -35,23 +35,22 @@ export default function Home() {
   return <main>
     <section className="home-hero wrap">
       <div className="home-hero-copy">
-        <span className="hero-badge"><span className="status-dot" /> {t("OPEN SOURCE · REACT · MODULAR", "오픈소스 · REACT · 모듈형")}</span>
         <h1>{t("An editor that fits", "제품에 맞는 에디터를")}<br /><span>{t("your product.", "직접 만드세요.")}</span></h1>
-        <p>{t("Named after jul (줄), the Korean word for a line of text, JulEditor lets writing grow one line at a time. Its document core, React controls, and optional plugins let you edit, inspect source, and compare changes in one workspace.", "JulEditor는 ‘한 줄, 두 줄’ 할 때의 줄에서 이름을 땄습니다. 글을 한 줄씩 쌓고 다듬을 수 있도록 문서 코어, React UI, 선택형 플러그인을 한 작업 공간에 담았습니다.")}</p>
+        <p>{t("Build a block editor with React. Edit documents, inspect Markdown and HTML, and compare changes in one workspace.", "React로 블록 에디터를 만드세요. 한 화면에서 문서를 편집하고 Markdown과 HTML 소스를 확인하거나 변경 사항을 비교할 수 있습니다.")}</p>
         <div className="hero-actions"><a className="button button-primary" href="/playground">{t("Try the editor", "에디터 사용해 보기")} <ArrowRight size={17} /></a><a className="button button-outline" href="/docs/getting-started">{t("Get started", "시작하기")} <ArrowUpRight size={16} /></a></div>
-        <div className="install-box" aria-label={t("Install from npm", "npm 설치 명령")}>
-          <div className="install-box-head"><span><span className="install-prompt">$</span> {t("Install from npm", "npm으로 설치")}</span><span className="install-status">{t("React 18 · 19", "React 18 · 19")}</span></div>
-          <div className="install-box-code"><Code title="bash" locale={locale}>{npmInstall}</Code></div>
-        </div>
+      </div>
+      <div className="install-box">
+        <Code title={t("Install from npm", "npm으로 설치")} language="bash" locale={locale}>{npmInstall}</Code>
+        <p>{t("Supports React 18 and 19", "React 18 및 19 지원")}</p>
       </div>
     </section>
 
     <section className="home-live wrap" aria-labelledby="home-live-title">
-      <div className="home-live-heading"><div><span className="eyebrow">{t("LIVE EDITOR", "실제 에디터")}</span><h2 id="home-live-title">{t("Edit here. Inspect the result.", "직접 편집하고 결과를 확인하세요.")}</h2></div><a className="text-link" href="/playground">{t("Open playground", "플레이그라운드 열기")} <ArrowUpRight size={16} /></a></div>
+      <div className="home-live-heading"><h2 id="home-live-title">{t("Edit here. Inspect the result.", "직접 편집하고 결과를 확인하세요.")}</h2><a className="text-link" href="/playground">{t("Open playground", "플레이그라운드 열기")} <ArrowUpRight size={16} /></a></div>
       <UnifiedWorkspace createDocument={homeDocument} createBaseline={homeBaseline} variant="home" fileName="release-notes.md" />
     </section>
 
-    <section className="home-capabilities wrap" aria-labelledby="capabilities-title"><div className="section-heading"><div><span className="eyebrow">{t("CORE + OPTIONAL PLUGINS", "코어와 선택형 플러그인")}</span><h2 id="capabilities-title">{t("Start small. Add what you need.", "작게 시작하고 필요한 것을 더하세요.")}</h2></div><p>{t("Use the core for the document, React for the editing UI, and plugins for specialized blocks. The examples below show where each part fits.", "문서에는 코어를, 편집 화면에는 React를, 차트 같은 블록에는 플러그인을 사용합니다. 아래에서 각 부분의 역할을 확인하세요.")}</p></div>
+    <section className="home-capabilities wrap" aria-labelledby="capabilities-title"><div className="section-heading"><h2 id="capabilities-title">{t("Start small. Add what you need.", "작게 시작하고 필요한 것을 더하세요.")}</h2></div>
       <div className="feature-grid home-feature-grid">
         <article className="feature-card"><span className="feature-icon"><Layers3 size={20} /></span><h3>{t("Document core", "문서 코어")}</h3><p>{t("Blocks, selections, history, and serialization live in the core. Your app decides how the editor looks.", "블록, 선택 영역, 실행 취소 기록, 직렬화는 코어가 처리합니다. 에디터 화면은 앱에서 구성하세요.")}</p><div className="feature-mini-flow" aria-hidden="true"><span>Doc</span><i /><span>Block</span><i /><span>Text</span></div><a href="/docs/core/document-model">{t("Explore the core", "코어 살펴보기")} <ArrowRight size={15} /></a></article>
         <article className="feature-card"><span className="feature-icon"><LayoutTemplate size={20} /></span><h3>{t("React editing UI", "React 편집 UI")}</h3><p>{t("Compose the content area, toolbar, block handle, and menus from the pieces your product uses.", "본문, 툴바, 블록 핸들, 메뉴를 제품에 필요한 만큼 조합하세요.")}</p><div className="feature-mini-code" aria-hidden="true"><span>&lt;Editor.Toolbar /&gt;</span><span>&lt;Editor.Content /&gt;</span></div><a href="/docs/core/composition">{t("See how to compose it", "조합 방법 보기")} <ArrowRight size={15} /></a></article>

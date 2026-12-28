@@ -65,12 +65,20 @@ export class DecorationSet {
     for (const d of decorations) affected.add(d.blockId);
     if (decorations.length === 0) this.byKey.delete(key);
     else this.byKey.set(key, [...decorations]);
+    const grouped = new Map<string, Decoration[]>();
+    for (const list of this.byKey.values()) {
+      for (const d of list) {
+        if (!affected.has(d.blockId)) continue;
+        const block = grouped.get(d.blockId);
+        if (block) block.push(d);
+        else grouped.set(d.blockId, [d]);
+      }
+    }
     const changed = new Set<string>();
     for (const id of affected) {
-      const next: Decoration[] = [];
-      for (const list of this.byKey.values()) for (const d of list) if (d.blockId === id) next.push(d);
+      const next = grouped.get(id);
       const prev = this.merged.get(id);
-      if (next.length === 0) {
+      if (!next) {
         if (prev) {
           this.merged.delete(id);
           changed.add(id);

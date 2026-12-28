@@ -1,5 +1,11 @@
 댓글 스레드는 텍스트 범위 또는 블록에 고정됩니다. 앵커는 텍스트 자체에 붙는 `comment` 마크이므로 편집을 따라 움직이고 복사와 실행 취소에도 유지됩니다. 스레드는 호스트 API에 맞춰 구현하는 `CommentAdapter` 뒤에 있으며, 플러그인은 네트워크나 저장소를 직접 다루지 않습니다.
 
+## 배포 일정에 댓글 달기
+
+문장에서 단어 몇 개를 선택하고 **댓글 추가**를 눌러 의견을 남겨 보세요. 아래에서 답글을 쓰거나 대화를 해결할 수 있습니다.
+
+<Demo example="comments" />
+
 ```tsx
 import { commentMark, createMemoryCommentAdapter, AddCommentButton, CommentsPanel,
   CommentStyles, EditorCommentsProvider } from "@jul-editor/plugins/comments";
@@ -40,6 +46,35 @@ interface CommentAdapter {
 ## React 없이 컨트롤러 쓰기
 
 `createCommentsController({ editor, adapter, author })`는 `beginDraft`, `submitDraft`, `addComment`, `reply`, `editComment`, `deleteThread`, `resolve`, `getState` / `subscribe`를 제공합니다. `addCommentMark`, `findCommentRanges`, `threadIdsAtPoint`는 스토어에서 바로 동작하고, `filterThreads`는 열림 / 해결됨 필터를 구현합니다.
+
+## 읽기 전용 독자의 댓글
+
+독자가 읽기만 할 수 있다면 `CommentsProvider`(또는 `EditorCommentsProvider`)에 `markMode="server"`를 주세요. 이 설정에서 컨트롤러는 문서를 절대 바꾸지 않습니다. 대신 호스트 서버가 `comment` 마크를 넣고, 독자는 `editor.applyRemote`로 받습니다. 독자 입장에서는 실행 취소 단계가 생기지 않습니다. 기본값 `markMode`는 `"client"`이며, 위의 동작과 같습니다.
+
+<Demo example="comments-readonly" />
+
+```ts
+import { commentMarkOps, removeCommentMarkOps } from "@jul-editor/plugins/comments/server";
+
+// createThread: anchor에는 인용문과 선택 범위(ranges)가 들어 있습니다
+const ops = commentMarkOps(store, registry, thread.anchor, thread.id); // Op[] | null
+if (ops) send(ops); // 독자: editor.applyRemote(ops)
+
+// deleteThread
+send(removeCommentMarkOps(store, thread.id));
+```
+
+`commentMarkOps`는 서버가 가진 문서 사본을 받습니다. `ranges`의 글이 그대로면 그 자리에 마크를 넣고, 글이 한 블록 안에서 옮겨졌고 인용문이 그 블록에 한 번만 나오면 그 자리에 넣습니다. 그 밖의 경우, 고쳐진 문장, 여러 번 나오는 인용문, 잘못된 anchor는 모두 `null`을 돌려주고, 스레드는 인용문만 가진 스레드로 남습니다. 예외를 던지지 않습니다.
+
+댓글 입력창을 직접 만든다면 `commentAnchorOfSelection(store, registry, selection)`으로 anchor를 만드세요. `withoutComments(doc, registry)`는 댓글 마크를 뺀 사본을 돌려주므로 공개 페이지나 내보내기에 쓸 수 있어요.
+
+서버는 다음을 지켜야 합니다.
+
+- 새 스레드의 작성자는 서버의 세션에서 가져옵니다. 클라이언트가 보낸 작성자는 클라이언트가 바꿀 수 있으므로 무시하세요.
+- ops를 서버의 문서 사본에 적용한 뒤 독자에게 보냅니다.
+- `anchor`는 신뢰하지 않은 입력으로 다룹니다. 그대로 `commentMarkOps`에 넘겨도 안전하며, 맞지 않는 anchor는 `null`이 됩니다.
+
+`createThread`가 실패하면 초안은 글과 함께 열린 채로 남고, 패널에 오류가 표시되어 독자가 다시 시도할 수 있습니다.
 
 ## 한계
 

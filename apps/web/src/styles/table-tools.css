@@ -1,0 +1,7 @@
+.table-tools { position: fixed; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: min(580px, calc(100vw - 16px)); box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); box-shadow: 0 4px 16px #0002; }
+.table-tools button { padding: 4px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.table-tools button:disabled { opacity: .4; cursor: default; }
+.table-tools span { color: var(--muted); font-size: 11px; }
+.table-tools label { font-size: 11px; }
+.table-tools input { width: 60px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; }
+.editor-content [data-type=table] [data-jul-editor-cell-selected] { background: color-mix(in srgb, var(--accent) 16%, transparent); }

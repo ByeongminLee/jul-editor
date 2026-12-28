@@ -6,14 +6,25 @@ The package boundary follows what an application actually imports. The core has 
 | --- | --- |
 | `@jul-editor/core` | Document schema, JSON conversion, transactions, registry, and IDs |
 | `@jul-editor/core/serde` | Markdown, HTML, and text conversion |
-| `@jul-editor/plugins/diff` | Compare two documents by stable block ID, plus the `DiffView` UI |
+| `@jul-editor/plugins/diff` | [Compare two documents by stable block ID, plus the `DiffView` UI](/docs/plugins/diff) |
 | `@jul-editor/react` | Editor composition, toolbar, menus, hooks, and opt-in attachments |
-| `@jul-editor/plugins/chart` | Charts with inline CSV/JSON or external data URLs |
-| `@jul-editor/plugins/diagram` | Mermaid diagram renderer and slash item |
-| `@jul-editor/plugins/table` | Data table renderer and resolver provider |
-| `@jul-editor/plugins/code` | Optional code highlighting |
-| `@jul-editor/plugins/code-workspace` | Optional multi-file tree, tabs, and line diff markers |
-| `@jul-editor/plugins/data` | CSV/JSON parsing and data helpers without React |
+| `@jul-editor/plugins/chart` | [Charts with inline CSV/JSON or external data URLs](/docs/plugins/charts) |
+| `@jul-editor/plugins/diagram` | [Mermaid diagram renderer and slash item](/docs/plugins/diagram) |
+| `@jul-editor/plugins/table` | [Data table renderer and resolver provider](/docs/plugins/data-table) |
+| `@jul-editor/plugins/code` | [Optional code highlighting](/docs/plugins/code-highlighting) |
+| `@jul-editor/plugins/highlights` | [Incremental syntax highlighting](/docs/plugins/code-highlighting) |
+| `@jul-editor/plugins/themes` | [Code and diff palettes](/docs/core/styling-i18n-performance) |
+| `@jul-editor/plugins/stream` | [Streaming Markdown preview](/docs/core/read-only-view) |
+| `@jul-editor/plugins/code-workspace` | [Optional multi-file tree, tabs, and line diff markers](/docs/plugins/code-workspace) |
+| `@jul-editor/plugins/data` | [CSV/JSON parsing and data helpers without React](/docs/plugins/data-table) |
+| `@jul-editor/plugins/comments` | [Comment threads](/docs/plugins/comments) |
+| `@jul-editor/plugins/collaboration` | [Shared editing and presence](/docs/plugins/collaboration) |
+| `@jul-editor/plugins/links` | [Link previews and embeds](/docs/plugins/links-embeds) |
+| `@jul-editor/plugins/callout` | [Callout blocks](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/toggle` | [Collapsible sections](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/toc` | [Table of contents](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/columns` | [Column layouts](/docs/plugins/notion-blocks) |
+| `@jul-editor/plugins/pages` | [Page layout and DOCX import/export](/docs/plugins/pages-docx) |
 
 Import a specific plugins subpath when you need that feature. `Editor.Plugin` then registers its renderer and slash command inside the editor instance.
 

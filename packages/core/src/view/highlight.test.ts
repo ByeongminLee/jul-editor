@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import { fromDoc } from "../store/store.js";
 import { doc } from "../store/test-helpers.js";
-import { CONTENT_ATTR } from "./dom.js";
+import { CONTENT_ATTR, WIDGET_ATTR } from "./dom.js";
 import { renderAll } from "./render.js";
 import type { ViewRenderCtx } from "./render.js";
 import { collectTextNodes, createHighlightController, mapRangeToDOM } from "./highlight.js";
@@ -106,6 +106,15 @@ describe("mapRangeToDOM", () => {
     expect(mapRangeToDOM(document, spans, 2, 2)).toBeNull();
     expect(mapRangeToDOM(document, spans, 1, 100)).toBeNull();
   });
+
+  it("keeps token offsets aligned after a widget at a text boundary", () => {
+    const div = document.createElement("div");
+    const widget = document.createElement("span");
+    widget.setAttribute(WIDGET_ATTR, "");
+    widget.textContent = "widget";
+    div.append("a", widget, "const");
+    expect(mapRangeToDOM(document, collectTextNodes(div), 1, 6)?.toString()).toBe("const");
+  });
 });
 
 describe("createHighlightController", () => {
@@ -145,6 +154,27 @@ describe("createHighlightController", () => {
 
     beforeAll(() => {
       named = installFakeHighlightApi();
+    });
+
+    it("recovers after synchronous and asynchronous highlight failures", async () => {
+      const store = fromDoc(twoCodeBlocksDoc(), coreRegistry);
+      const controller = createHighlightController({ root, registry: coreRegistry, getState: () => ({ store, selection: null }), isComposing: () => false });
+      vi.useFakeTimers();
+      try {
+        let calls = 0;
+        controller.setHighlighter({ highlight() {
+          if (++calls === 1) throw new Error("sync");
+          if (calls === 2) return Promise.reject(new Error("async"));
+          return [{ from: 0, to: 3, token: "keyword" }];
+        } });
+        await vi.runAllTimersAsync();
+        controller.onCommit(new Set(["c1"]));
+        await vi.runAllTimersAsync();
+        expect(named.get("jul-editor-keyword")?.size).toBe(1);
+      } finally {
+        controller.destroy();
+        vi.useRealTimers();
+      }
     });
 
     it("registers ranges under fixed `jul-editor-<token>` highlight names, mapped onto the block's own content div", async () => {
@@ -204,6 +234,46 @@ describe("createHighlightController", () => {
       expect(comment.size).toBe(2);
       controller.destroy();
       expect(comment.size).toBe(0);
+    });
+
+    it("ignores old async results immediately when a new commit schedules highlighting", async () => {
+      vi.useFakeTimers();
+      const store = fromDoc(twoCodeBlocksDoc(), coreRegistry);
+      const controller = createHighlightController({ root, registry: coreRegistry, getState: () => ({ store, selection: null }), isComposing: () => false });
+      try {
+        let resolve!: (ranges: HighlightRange[]) => void;
+        const pending = new Promise<HighlightRange[]>((done) => { resolve = done; });
+        controller.setHighlighter({
+          highlight: (code) => code.startsWith("const") ? pending : [],
+        });
+        await vi.advanceTimersByTimeAsync(50);
+        const original = named.get("jul-editor-keyword")?.size ?? 0;
+        controller.onCommit(new Set(["c1"]));
+        resolve([{ from: 0, to: 5, token: "keyword" }]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(named.get("jul-editor-keyword")?.size ?? 0).toBe(original);
+      } finally {
+        controller.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it("releases every block and clears ranges when one release callback throws", async () => {
+      vi.useFakeTimers();
+      const store = fromDoc(twoCodeBlocksDoc(), coreRegistry);
+      const controller = createHighlightController({ root, registry: coreRegistry, getState: () => ({ store, selection: null }), isComposing: () => false });
+      const release = vi.fn(() => { throw new Error("cleanup failed"); });
+      try {
+        controller.setHighlighter({ highlight: () => [{ from: 0, to: 3, token: "comment" }], release });
+        await vi.advanceTimersByTimeAsync(50);
+        expect(named.get("jul-editor-comment")?.size).toBe(2);
+        expect(() => controller.destroy()).not.toThrow();
+        expect(release).toHaveBeenCalledTimes(2);
+        expect(named.get("jul-editor-comment")?.size).toBe(0);
+      } finally {
+        controller.destroy();
+        vi.useRealTimers();
+      }
     });
 
     it("an unmapped token is dropped, never registered under an arbitrary name", async () => {

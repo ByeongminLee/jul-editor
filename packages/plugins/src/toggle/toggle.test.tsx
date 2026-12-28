@@ -189,6 +189,27 @@ describe("toggle collapse (real editor)", () => {
     m.destroy();
   });
 
+  it("read-only fold is view-only: the wrapper follows it, the model stays put, and leaving read-only restores the model", () => {
+    const m = mountEditor(doc([toggle("t", {}, "title", [para("k", "kid")])]));
+    const wrapper = m.element.querySelector('[data-id="t"]') as HTMLElement;
+    const host = document.createElement("div");
+    wrapper.appendChild(host);
+    const view = render(<ToggleView block={{ id: "t", type: "toggle", props: {} }} editor={m.editor} readOnly updateProps={() => {}} />, { container: host });
+    expect(wrapper.getAttribute("data-jul-editor-open")).toBe("false");
+    act(() => {
+      fireEvent.click(view.container.querySelector("[data-toggle-chevron]")!);
+    });
+    expect(wrapper.getAttribute("data-jul-editor-open")).toBe("true");
+    expect(m.editor.getState().store.records.get("t")!.props.open).not.toBe(true); // the document is untouched
+    act(() => {
+      fireEvent.click(view.container.querySelector("[data-toggle-chevron]")!);
+    });
+    expect(wrapper.getAttribute("data-jul-editor-open")).toBe("false");
+    view.rerender(<ToggleView block={{ id: "t", type: "toggle", props: {} }} editor={m.editor} updateProps={() => {}} />);
+    expect(wrapper.getAttribute("data-jul-editor-open")).toBe("false");
+    m.destroy();
+  });
+
   it("toggleBlock.wrapperAttrs mirrors open/level onto the wrapper through core", () => {
     const m = mountEditor(doc([toggle("t", { level: 2 }, "title", [para("k", "kid")])]));
     const wrapper = m.element.querySelector('[data-id="t"]') as HTMLElement;

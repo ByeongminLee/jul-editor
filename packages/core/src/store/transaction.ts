@@ -3,11 +3,13 @@
 // Op[]) against the transaction's own running Store, then `.commit()` returns
 // the final EditorState + the union of every op's changedIds + the full
 // inverse (in undo order).
+// Types live in transaction/types.ts and resolveMoveTarget in transaction/move-target.ts;
+// both are re-exported below so importers keep the same path.
 
 import { newId } from "../model/id.js";
 import { isVoidBlockSpec } from "../model/schema.js";
 import type { Registry } from "../model/schema.js";
-import type { Block, Json, Mark } from "../model/types.js";
+import type { Block, MentionInline } from "../model/types.js";
 import {
   buildDeleteRangeOps,
   buildIndentOps,
@@ -20,13 +22,17 @@ import {
   buildToggleMarkOps,
 } from "./edits.js";
 import { applyOp } from "./ops.js";
-import { ancestorChain, canAdmit, containerInfo, orderPoints, siblingsOf } from "./store.js";
+import { contentLength, orderPoints, siblingsOf } from "./store.js";
+import { withResolvedMentionLabels } from "../view/mention-display.js";
 import {
   buildAddColumnOps,
   buildAddRowOps,
   buildDeleteColumnOps,
   buildDeleteRowOps,
   buildDeleteTableOps,
+  buildCellBackgroundOps,
+  buildColumnWidthOps,
+  buildResetColumnWidthsOps,
   buildMergeCellsOps,
   buildMoveColumnOps,
   buildMoveRowOps,
@@ -34,130 +40,17 @@ import {
   buildTableBlock,
   buildTablePasteOps,
   buildToggleHeaderRowOps,
-  cellPosition,
+  cellGridPosition,
   tableFragmentGrid,
+  rowHeightsOf,
 } from "./table.js";
 import type { TableOpResult } from "./table.js";
-import type { EditorState, Op, Point, Selection, Store } from "./types.js";
+import type { EditorState, Op, Point, Store } from "./types.js";
+import type { Transaction } from "./transaction/types.js";
+import { resolveMoveTarget } from "./transaction/move-target.js";
 
-export interface TransactionResult {
-  state: EditorState;
-  changedIds: Set<string>;
-  inverseOps: Op[];
-}
-
-/** where a block lands relative to `targetId` -- as a
- * sibling right before/after it, or nested as its last child. */
-export type MoveBlockPlacement = "before" | "after" | "child";
-export interface MoveBlockTarget {
-  targetId: string;
-  placement: MoveBlockPlacement;
-}
-
-/** Resolves a drag-handle drop into a concrete (newParentId, index) for
- * the existing `moveBlock` op, or null when the move must be rejected --
- * dropping a block onto itself, into its own descendant (which would orphan
- * a whole subtree into a cycle), or into a container its schema doesn't
- * admit (e.g. nesting under a codeBlock, whose `children` is 'none'). Pure
- * (takes `store` explicitly) so it can resolve against either a live
- * EditorState.store (a single move) or a transaction's own running store
- * mid-batch (moveBlocksTo, view/editor.ts). */
-export function resolveMoveTarget(store: Store, registry: Registry, id: string, target: MoveBlockTarget): { parentId: string | null; index: number } | null {
-  if (id === target.targetId) return null;
-  const rec = store.records.get(id);
-  if (!rec || !store.records.has(target.targetId)) return null;
-  if (ancestorChain(store, target.targetId).includes(id)) return null; // target is id itself or one of its descendants
-
-  let parentId: string | null;
-  let index: number;
-  if (target.placement === "child") {
-    parentId = target.targetId;
-    index = store.records.get(parentId)!.childIds.filter((c) => c !== id).length; // append as its last child
-  } else {
-    const { parentId: pId, siblings } = siblingsOf(store, target.targetId);
-    parentId = pId;
-    const without = siblings.filter((s) => s !== id);
-    const at = without.indexOf(target.targetId);
-    index = target.placement === "before" ? at : at + 1;
-  }
-
-  const container = containerInfo(store, parentId, registry);
-  if (!canAdmit(registry, rec.type, container.type, container.children)) return null;
-  return { parentId, index };
-}
-
-export interface Transaction {
-  insertBlock(parentId: string | null, index: number, block: Block): Transaction;
-  removeBlock(id: string): Transaction;
-  moveBlock(id: string, newParentId: string | null, index: number): Transaction;
-  /** reparents/reorders `id` to sit before/after `target`'s
-   * block or nested as its last child, resolved against THIS transaction's
-   * own running store (so a caller batching several moves into one
-   * transaction sees each move's siblings/indices already shifted by the
-   * previous one). A silent no-op when the move is invalid -- dropping onto
-   * itself, into its own descendant, or into a container its schema doesn't
-   * admit (e.g. nesting under a codeBlock). */
-  moveBlockTo(id: string, target: MoveBlockTarget): Transaction;
-  setProps(id: string, patch: Record<string, Json | undefined>): Transaction;
-  setType(id: string, blockType: string, props?: Record<string, Json>): Transaction;
-  /** Wholesale swap of `id`'s own block (type/props/content/children), same
-   * id/parent/position -- see store/types.ts's Op "replaceBlock" doc comment.
-   * Unlike `setType`, never rejects for "would drop existing content" (a
-   * caller reaches for this specifically to do that, e.g. converting a
-   * non-empty paragraph straight into a void embed as one undo-safe step). */
-  replaceBlock(id: string, block: Block): Transaction;
-  replaceContent(id: string, from: number, to: number, inlines: NonNullable<Block["content"]>): Transaction;
-  insertText(point: Point, text: string, marks?: Mark[]): Transaction;
-  deleteRange(selection: Selection): Transaction;
-  /** Splits the block at `point` (see edits.ts's buildSplitBlockOps).
-   * `opts.type` gives the block created after the caret a different type
-   * (Enter at the end of a heading starts a paragraph). */
-  splitBlock(point: Point, opts?: { type?: string; select?: boolean }): Transaction;
-  mergeBackward(blockId: string): Transaction;
-  indent(id: string): Transaction;
-  outdent(id: string): Transaction;
-  toggleMark(selection: Selection, markType: string, attrs?: Record<string, Json>): Transaction;
-  setBlockType(ids: string[], blockType: string, props?: Record<string, Json>): Transaction;
-  /** Paste/drop insertion: replaces `selection` with `fragment` (a
-   * decoded clipboard/drop fragment's top-level blocks, each with its own
-   * fresh id already assigned by the caller). A non-collapsed `selection` is
-   * deleted first, then the fragment is inserted at the resulting point --
-   * see store/edits.ts's buildInsertFragmentOps for the actual merge rules.
-   * Also sets the resulting caret itself (an exception to every other method
-   * here leaving selection to the caller): only this method knows the
-   * synthesized tail block's id the caret needs to land in. */
-  pasteFragment(selection: Selection, fragment: Block[]): Transaction;
-  /** inserts a fresh rows x cols table at (parentId, index), caret in
-   * its first cell. */
-  insertTable(parentId: string | null, index: number, rows: number, cols: number, opts?: { headerRow?: boolean }): Transaction;
-  /** Every method below resolves its own table/row/column context from
-   * `cellId` (any cell in the row/column/table to act on) -- a no-op when
-   * `cellId` doesn't resolve to a real tableCell. */
-  addRowBefore(cellId: string): Transaction;
-  addRowAfter(cellId: string): Transaction;
-  addColumnBefore(cellId: string): Transaction;
-  addColumnAfter(cellId: string): Transaction;
-  /** Deletes the row/column containing `cellId`; deletes the whole table
-   * instead when it's the last remaining row/column. */
-  deleteRow(cellId: string): Transaction;
-  deleteColumn(cellId: string): Transaction;
-  deleteTable(tableId: string): Transaction;
-  toggleHeaderRow(tableId: string): Transaction;
-  /** merges the grid rectangle [r1..r2] x [c1..c2] of `tableId` into
-   * one cell (content concatenated as separate lines); a no-op when the
-   * rectangle is non-rectangular (a covered cell only partially inside it) or
-   * already a single cell -- see store/table.ts's buildMergeCellsOps. */
-  mergeCells(tableId: string, r1: number, c1: number, r2: number, c2: number): Transaction;
-  /** splits a merged `cellId` back into its own 1x1 cells (the anchor
-   * keeps its content, the rest start empty); a no-op when it isn't merged. */
-  splitCell(cellId: string): Transaction;
-  /** reorders row/grid-column `from` to land at index `to`; a no-op
-   * when it would tear a rowspan/colspan crossing the moved range. */
-  moveRow(tableId: string, from: number, to: number): Transaction;
-  moveColumn(tableId: string, from: number, to: number): Transaction;
-  setSelection(selection: Selection | null, opts?: { preserveOnRepair?: boolean }): Transaction;
-  commit(): TransactionResult;
-}
+export * from "./transaction/types.js";
+export { resolveMoveTarget } from "./transaction/move-target.js";
 
 export function createTransaction(state: EditorState, registry: Registry): Transaction {
   let store: Store = state.store;
@@ -221,6 +114,10 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
       apply({ type: "replaceContent", id, from, to, inlines });
       return tx;
     },
+    setMark(id, from, to, mark, add) {
+      apply({ type: "setMark", id, from, to, mark, add });
+      return tx;
+    },
     insertText(point, text, marks) {
       applyAll(buildInsertTextOps(point, text, marks));
       return tx;
@@ -255,6 +152,15 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
       return tx;
     },
     setBlockType(ids, blockType, props) {
+      // code spells mentions out as text, so write what each one shows: a name the user may not see stays hidden
+      if (registry.blocks.get(blockType)?.content === "code") {
+        for (const id of ids) {
+          const content = store.records.get(id)?.content;
+          if (!content?.some((inl) => inl.type === "mention")) continue;
+          const shown = withResolvedMentionLabels({ version: 1, blocks: [{ id, type: "paragraph", props: {}, content }] }).blocks[0]!.content!;
+          if (shown.some((inl, i) => inl.type === "mention" && (inl as MentionInline).attrs.label !== (content[i] as MentionInline).attrs.label)) apply({ type: "replaceContent", id, from: 0, to: contentLength(content), inlines: shown });
+        }
+      }
       applyAll(buildSetBlockTypeOps(ids, blockType, props));
       return tx;
     },
@@ -280,15 +186,15 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
         if (sel.type === "cells") {
           const anchorRow = Math.min(sel.anchor[0], sel.focus[0]);
           const anchorCol = Math.min(sel.anchor[1], sel.focus[1]);
-          const result = buildTablePasteOps(store, registry, sel.tableId, anchorRow, anchorCol, tableFragmentGrid(registry, only));
+          const result = buildTablePasteOps(store, registry, sel.tableId, anchorRow, anchorCol, tableFragmentGrid(registry, only), rowHeightsOf(only));
           applyAll(result.ops);
           selection = result.selection;
           return tx;
         }
         if (sel.type === "text" && sel.anchor.blockId === sel.focus.blockId && store.records.get(sel.anchor.blockId)?.type === "tableCell") {
-          const pos = cellPosition(store, sel.anchor.blockId);
+          const pos = cellGridPosition(store, registry, sel.anchor.blockId);
           if (pos) {
-            const result = buildTablePasteOps(store, registry, pos.tableId, pos.row, pos.col, tableFragmentGrid(registry, only));
+            const result = buildTablePasteOps(store, registry, pos.tableId, pos.row, pos.col, tableFragmentGrid(registry, only), rowHeightsOf(only));
             applyAll(result.ops);
             selection = result.selection;
             return tx;
@@ -356,6 +262,15 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
     },
     mergeCells(tableId, r1, c1, r2, c2) {
       return runTableOp(buildMergeCellsOps(store, registry, tableId, r1, c1, r2, c2));
+    },
+    setCellBackground(tableId, r1, c1, r2, c2, color) {
+      return runTableOp(buildCellBackgroundOps(store, registry, tableId, r1, c1, r2, c2, color));
+    },
+    setColumnWidth(tableId, col, px) {
+      return runTableOp(buildColumnWidthOps(store, registry, tableId, col, px));
+    },
+    resetColumnWidths(tableId) {
+      return runTableOp(buildResetColumnWidthsOps(store, registry, tableId));
     },
     splitCell(cellId) {
       return runTableOp(buildSplitCellOps(store, registry, cellId));

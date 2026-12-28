@@ -23,13 +23,19 @@ export interface TableState {
   colspan: number;
   rowspan: number;
   headerRow: boolean;
+  /** Table display flags (presence on the table block; see store/table.ts). */
+  rowNumbers: boolean;
+  stickyHeader: boolean;
+  stickyFirstColumn: boolean;
+  /** This cell's palette background token, or null when none. */
+  background: string | null;
   tableId: string | null;
   /** The raw `cells` selection when the current selection is a rectangle
    * (not just a single-cell caret) -- null otherwise. */
   selection: Extract<ModelSelection, { type: "cells" }> | null;
 }
 
-const NOT_IN_TABLE: TableState = { inTable: false, row: -1, col: -1, rows: 0, cols: 0, colspan: 1, rowspan: 1, headerRow: false, tableId: null, selection: null };
+const NOT_IN_TABLE: TableState = { inTable: false, row: -1, col: -1, rows: 0, cols: 0, colspan: 1, rowspan: 1, headerRow: false, rowNumbers: false, stickyHeader: false, stickyFirstColumn: false, background: null, tableId: null, selection: null };
 
 function resolveCellId(state: EditorState, registry: Registry): { cellId: string; cellsSel: Extract<ModelSelection, { type: "cells" }> | null } | null {
   const sel = state.selection;
@@ -50,7 +56,11 @@ function selectTableState(state: EditorState, registry: Registry): TableState {
   const pos = cellGridPosition(state.store, registry, resolved.cellId);
   if (!pos) return NOT_IN_TABLE;
   const tableRec = state.store.records.get(pos.tableId);
-  const headerRow = tableRec ? (getProp<boolean>({ id: tableRec.id, type: tableRec.type, props: tableRec.props }, "headerRow", registry) ?? true) : true;
+  const tableBlock = tableRec ? { id: tableRec.id, type: tableRec.type, props: tableRec.props } : null;
+  const headerRow = tableBlock ? (getProp<boolean>(tableBlock, "headerRow", registry) ?? true) : true;
+  const flag = (key: string) => (tableBlock ? getProp<boolean>(tableBlock, key, registry) === true : false);
+  const cellRec = state.store.records.get(resolved.cellId);
+  const bg = cellRec ? getProp<string>({ id: cellRec.id, type: cellRec.type, props: cellRec.props }, "backgroundColor", registry) : undefined;
   return {
     inTable: true,
     row: pos.row,
@@ -60,6 +70,10 @@ function selectTableState(state: EditorState, registry: Registry): TableState {
     colspan: pos.colspan,
     rowspan: pos.rowspan,
     headerRow,
+    rowNumbers: flag("rowNumbers"),
+    stickyHeader: flag("stickyHeader"),
+    stickyFirstColumn: flag("stickyFirstColumn"),
+    background: typeof bg === "string" && bg !== "default" ? bg : null,
     tableId: pos.tableId,
     selection: resolved.cellsSel,
   };
@@ -75,6 +89,10 @@ function tableStateEqual(a: TableState, b: TableState): boolean {
     a.colspan === b.colspan &&
     a.rowspan === b.rowspan &&
     a.headerRow === b.headerRow &&
+    a.rowNumbers === b.rowNumbers &&
+    a.stickyHeader === b.stickyHeader &&
+    a.stickyFirstColumn === b.stickyFirstColumn &&
+    a.background === b.background &&
     a.tableId === b.tableId &&
     JSON.stringify(a.selection) === JSON.stringify(b.selection)
   );

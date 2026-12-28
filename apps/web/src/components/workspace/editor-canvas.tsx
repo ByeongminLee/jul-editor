@@ -16,6 +16,7 @@ import { useBubblePlacement } from "./bubble-placement.js";
 import { useMenuPlacement } from "./menu-placement.js";
 import { refocusEditor } from "./refocus-editor.js";
 import { useSiteSettings } from "../../app/site-settings.js";
+import { TableTools } from "./table-tools.js";
 
 function LinkPopover({ link }: { link: ReturnType<typeof useLinkEditor> }) {
   const { t } = useSiteSettings();
@@ -167,6 +168,7 @@ export function EditorCanvas({ value, defaultValue, onChange, compact = false, s
         <Editor.Redo className="tool-button" title={t("Redo", "다시 실행")}><Redo2 size={16} /></Editor.Redo>
       </div>
     </Editor.Toolbar>}
+    <TableTools />
     {(showDrag ?? mode !== "rich") && <DragControls />}
     <Editor.Content aria-label={t("Document editor", "문서 편집기")} className={`editor-content${compact ? " editor-content-compact" : ""}`} />
     {mode !== "rich" && (slashMenu === undefined ? <SlashCommands /> : slashMenu)}

@@ -6,8 +6,6 @@ The default plugins package uses lowlight. You can supply a smaller language lis
 
 For a file tree, tabs, line numbers, and added/deleted markers, use the separate [Code Workspace](/docs/plugins/code-workspace) plugin. The ordinary code block stays a single editable snippet.
 
-<Demo example="code-blocks" />
-
 ```tsx
 import { useEffect } from "react";
 import { Editor, createCodeBlockRenderer, useEditor } from "@jul-editor/react";
@@ -30,3 +28,17 @@ function HighlightSetup() {
 ::highlight(jul-editor-string) { color: #a0c793; }
 ::highlight(jul-editor-comment) { color: #8f959d; }
 ```
+
+## Incremental highlighting
+
+To re-tokenize from the edited line in supported languages such as JavaScript, TypeScript, and Python, replace the highlighter in the setup above. The optional fallback handles other languages.
+
+```ts
+import { createJulHighlighter } from "@jul-editor/plugins/highlights";
+import { createLowlightHighlighter } from "@jul-editor/plugins/code";
+
+const highlighter = createJulHighlighter({ fallback: createLowlightHighlighter() });
+const unregister = editor.registerHighlighter(highlighter);
+```
+
+<Demo example="code-blocks" />

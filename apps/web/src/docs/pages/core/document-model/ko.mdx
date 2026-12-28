@@ -29,4 +29,13 @@ function Article({ initialDoc }: { initialDoc: Doc }) {
 
 로컬 초안을 적용하기 전에 서버의 수정 시각과 비교하세요. 커스텀 블록을 복원할 때는 에디터에 등록한 것과 같은 블록 레지스트리를 전달합니다. 에디터가 마운트된 상태에서 `locale`이나 레이블만 바꾸면 문서와 실행 취소 기록은 유지됩니다.
 
+## 믿을 수 없는 문서 확인하기
+
+`validateDoc(input, registry)`는 어떤 값이든 받고, 오류를 던지는 대신 문제 목록을 돌려줘요. 서버에서 요청 본문을 저장하기 전에 확인할 수 있어요. `{ strict: true }`를 넘기면 레지스트리에 없는 블록과 인라인, 안전하지 않은 링크와 이미지 주소도 알려 줘요.
+
+```ts
+const issues = validateDoc(JSON.parse(body), registry, { strict: true });
+if (issues.length) return badRequest(issues.map((issue) => issue.kind));
+```
+
 관련 문서: 교환 형식은 [Markdown과 HTML](/docs/core/formats), 저장한 `Doc` 표시는 [읽기 전용 보기](/docs/core/read-only-view)를 보세요.

@@ -17,7 +17,7 @@
 import type { ReactNode } from "react";
 import { useContext, useState } from "react";
 import { plainTextOf } from "@jul-editor/core";
-import type { VoidRendererProps } from "../context.js";
+import type { BundledViewProps } from "../context.js";
 import { LabelsContext } from "../context.js";
 
 export interface CodeLanguageOption {
@@ -59,8 +59,8 @@ async function writeClipboardText(text: string): Promise<boolean> {
 
 const COPIED_RESET_MS = 1500;
 
-function CodeBlockChrome(props: VoidRendererProps & { languages: readonly CodeLanguageOption[] }): ReactNode {
-  const { block, editor, updateProps, languages } = props;
+function CodeBlockChrome(props: BundledViewProps & { languages: readonly CodeLanguageOption[] }): ReactNode {
+  const { block, editor, updateProps, readOnly, children, languages } = props;
   // LabelsContext defaults to EN_LABELS on its own -- no
   // <Editor> wrapper (CodeBlockView.test.tsx mounts standalone) is a normal,
   // supported case, not an error.
@@ -75,17 +75,17 @@ function CodeBlockChrome(props: VoidRendererProps & { languages: readonly CodeLa
   const matchedLanguage = languages.find((l) => l.value === language || l.aliases?.includes(language));
 
   function handleCopy(): void {
-    const rec = editor.getState().store.records.get(block.id);
-    const code = rec?.content ? plainTextOf(rec.content) : "";
+    const content = editor ? editor.getState().store.records.get(block.id)?.content : block.content;
+    const code = content ? plainTextOf(content) : "";
     void writeClipboardText(code).then((ok) => {
       setCopied(ok ? "done" : "error");
       setTimeout(() => setCopied(false), COPIED_RESET_MS);
     });
   }
 
-  return (
+  const chrome = (
     <div data-jul-editor-code-chrome>
-      <select aria-label={labels.codeLanguage} value={matchedLanguage?.value ?? language} onChange={(e) => updateProps({ language: e.target.value })}>
+      <select disabled={readOnly} aria-label={labels.codeLanguage} value={matchedLanguage?.value ?? language} onChange={(e) => updateProps({ language: e.target.value })}>
         {!matchedLanguage && language && <option value={language}>{language}</option>}
         {languages.map((l) => (
           <option key={l.value} value={l.value}>
@@ -98,14 +98,16 @@ function CodeBlockChrome(props: VoidRendererProps & { languages: readonly CodeLa
       </button>
     </div>
   );
+  // The read-only view hands over the rendered code: put the chrome beside it, in the slot the editor uses.
+  return children === undefined ? chrome : <>{children}<div data-jul-editor-decoration="">{chrome}</div></>;
 }
 
 /** Factory (not a fixed component): the language list is app-supplied --
  * @jul-editor/plugins' `pluginCodeLanguages` is the natural default, but
  * @jul-editor/react has no dependency on @jul-editor/plugins (same "wired at the app
  * level" convention as `mergeSlashItems`). */
-export function createCodeBlockRenderer(opts: { languages: readonly CodeLanguageOption[] }): (props: VoidRendererProps) => ReactNode {
-  return function CodeBlockView(props: VoidRendererProps): ReactNode {
+export function createCodeBlockRenderer(opts: { languages: readonly CodeLanguageOption[] }): (props: BundledViewProps) => ReactNode {
+  return function CodeBlockView(props: BundledViewProps): ReactNode {
     return <CodeBlockChrome {...props} languages={opts.languages} />;
   };
 }

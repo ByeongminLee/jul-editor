@@ -20,7 +20,23 @@ async function ensureMermaid() {
     // suppressErrorRendering: on a failed render mermaid otherwise draws its
     // "Syntax error in text" graphic into a temporary `#d<id>` container on
     // document.body and throws before removing it; the error is shown in-block.
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: 50000, suppressErrorRendering: true });
+    mermaid.initialize({
+      startOnLoad: false, securityLevel: "strict", maxTextSize: 50000, suppressErrorRendering: true,
+      theme: "neutral", look: "classic",
+      flowchart: { minNodeWidth: 48, padding: 10, rankSpacing: 32 },
+      themeCSS: `
+        .node > :is(rect, circle, ellipse, polygon, path) {
+          fill: var(--jul-diagram-node, light-dark(#f4f2ef, #302e2b));
+          stroke: var(--jul-diagram-border, light-dark(#938b80, #82796f));
+        }
+        .node .label, .node .nodeLabel, .node .nodeLabel p {
+          color: var(--jul-diagram-ink, CanvasText);
+          fill: var(--jul-diagram-ink, CanvasText);
+        }
+        .flowchart-link { stroke: var(--jul-diagram-line, light-dark(#746d64, #aba297)); }
+        .marker { fill: var(--jul-diagram-line, light-dark(#746d64, #aba297)); stroke: var(--jul-diagram-line, light-dark(#746d64, #aba297)); }
+      `,
+    });
     mermaidInitialized = true;
   }
   return mermaid;

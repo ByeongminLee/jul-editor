@@ -1,6 +1,7 @@
 import { coreRegistry, fromDoc, normalizeDoc } from "@jul-editor/core";
 import type { Store } from "@jul-editor/core";
 import { describe, expect, it } from "vitest";
+import { createAuthority } from "./authority.js";
 import { mapOffset, mapSelectionOver, transformLists } from "./transform.js";
 import type { WireOp } from "./types.js";
 import { applyWireOps } from "./wire.js";
@@ -29,6 +30,30 @@ describe("text OT (TP1)", () => {
     const [d2, i2] = transformLists(d, i, true);
     expect(textOf(run(run(base, i), d2))).toBe("aXYf");
     expect(textOf(run(run(base, d), i2))).toBe("aXYf");
+  });
+
+  it("converges for replacements against inserts, deletes and replacements", () => {
+    const base = store("abcd");
+    const replace: WireOp = { type: "replaceContent", id: "p", from: 1, to: 3, inlines: [{ type: "text", text: "K" }] };
+    for (const b of [ins(2, "Y"), del(2, 4), { ...replace, from: 2, to: 4 }]) {
+      for (const wins of [true, false]) {
+        const [a2, b2] = transformLists([replace], [b], wins);
+        expect(textOf(run(run(base, [b]), a2))).toBe(textOf(run(run(base, [replace]), b2)));
+      }
+    }
+    expect(mapOffset(4, "p", replace)).toBe(3);
+    const auth = createAuthority({ registry: coreRegistry, store: base });
+    auth.submit("b", 0, 1, [ins(2, "Y")]);
+    expect(auth.submit("a", 0, 7, [replace])).toMatchObject({ origin: "a", batch: 7, seq: 2 });
+    expect(textOf(auth.getStore())).toBe("aYKd");
+  });
+
+  it("rebases a large paste over a long log in block order", () => {
+    const paste = Array.from({ length: 5000 }, (_, i): WireOp => ({ type: "setProps", id: String(i), patch: { x: 1 } }));
+    const log = [ins(0, "Y"), ...paste];
+    const [a, b] = transformLists([...paste, ins(0, "A")], log, false);
+    expect(a).toEqual([...paste, ins(1, "A")]);
+    expect(b).toEqual([ins(0, "Y")]);
   });
 
   it("random pairs of op lists converge both ways (TP1 fuzz)", () => {

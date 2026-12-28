@@ -233,3 +233,42 @@ describe("looksLikeMarkdown heuristic (via decodeClipboard plain text)", () => {
     expect(types("2 * 3 = 6")).toEqual(["paragraph"]);
   });
 });
+
+it("imports code mentions as text from JSON paste", () => {
+  const block = { id: "p", type: "codeBlock", props: {}, content: [{ type: "mention", attrs: { kind: "user", id: "u", label: "Sam" } }] };
+  const data = fakeTransfer({ "application/x-jul-editor+json": toJSON({ version: 1, blocks: [block] }) });
+  expect(decodeClipboard(data).doc.blocks[0]!.content).toEqual([{ type: "text", text: "@Sam" }]);
+});
+
+it("plain paste uses only HTML text when plain text is absent", () => {
+  const file = new File(["x"], "x.txt");
+  for (const json of ["", toJSON(sampleDoc)]) {
+    const data = fakeTransfer({ "application/x-jul-editor+json": json, "text/html": "<h1><b>**x**</b></h1><p>y<br>z</p>" }, [file]);
+    const result = decodeClipboard(data, { plain: true });
+    expect(result.doc.blocks.map(({ type, props, content }) => ({ type, props, content }))).toEqual(
+      ["**x**", "y", "z"].map(text => ({ type: "paragraph", props: {}, content: [{ type: "text", text }] })),
+    );
+    expect(result.files).toEqual([file]);
+    expect(result.pendingUploads).toEqual([]);
+  }
+  const inline = fakeTransfer({ "text/html": "<b>Hello</b> <i>world</i><img src='data:image/png;base64,AAAA'><script>hidden</script>" });
+  const result = decodeClipboard(inline, { plain: true });
+  expect(result.doc.blocks.map(b => plainText(b.content))).toEqual(["Hello world"]);
+  expect(result.pendingUploads).toEqual([]);
+  expect(decodeClipboard(fakeTransfer({ "application/x-jul-editor+json": toJSON(sampleDoc) }), { plain: true }).doc.blocks[0]!.content).toEqual([]);
+});
+
+it("scans long and escaped brackets once and recognizes Markdown links", () => {
+  const paste = (text: string) => decodeClipboard(fakeTransfer({ "text/plain": text })).doc.blocks[0]!;
+  const text = "[".repeat(65536);
+  const start = performance.now();
+  const block = paste(text);
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(plainText(block.content)).toBe(text);
+  expect(plainText(paste("\\[x](/a)").content)).toBe("\\[x](/a)");
+  expect(paste("![alt](/a)").type).toBe("image");
+  for (const plain of ["[INFO]: Starting", "[INFO]: a\n[WARN]: b"]) expect(JSON.stringify(decodeClipboard({ getData: (f) => (f === "text/plain" ? plain : "") }).doc)).toContain("[INFO]: ");
+  for (const md of ["[x](/a)", "[x][id]\n\n[id]: /a", "[x\\]](/a)"]) {
+    expect(paste(md).content?.[0]).toMatchObject({ marks: [{ type: "link", attrs: { href: "/a" } }] });
+  }
+});

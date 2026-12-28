@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import type { Block, Doc } from "../model/types.js";
+import { linkAt } from "../index.js";
 import { createEditor } from "./editor.js";
 
 function twoParas(): Doc {
@@ -584,6 +585,32 @@ describe("canApplyMarks / toggleMark across selection kinds", () => {
     return editor;
   }
 
+  it("sets and clears marks across cells in one undo step", () => {
+    const editor = setup();
+    editor.update((tx) => tx.setSelection({ type: "cells", tableId: "t1", anchor: [1, 0], focus: [0, 0] }));
+    const before = editor.getDoc();
+    editor.commands.setMark({ type: "bold" });
+    expect(editor.getActiveMarks()).toEqual([{ type: "bold" }]);
+    editor.commands.unsetMark("bold");
+    expect(editor.getDoc()).toEqual(before);
+    editor.commands.undo();
+    expect(editor.getActiveMarks()).toEqual([{ type: "bold" }]);
+    editor.commands.undo();
+    expect(editor.getDoc()).toEqual(before);
+    editor.destroy();
+  });
+
+  it("aligns just the selected cells", () => {
+    const editor = setup();
+    editor.update((tx) => tx.setSelection({ type: "cells", tableId: "t1", anchor: [1, 0], focus: [0, 0] }));
+    const before = editor.getDoc();
+    editor.commands.setTextAlign("right");
+    expect(["a", "b", "c", "d"].map((id) => editor.getState().store.records.get(id)?.props.textAlign)).toEqual(["right", undefined, "right", undefined]);
+    editor.commands.undo();
+    expect(editor.getDoc()).toEqual(before);
+    editor.destroy();
+  });
+
   it("is false inside a code block, and Bold there changes nothing", () => {
     const editor = setup();
     editor.update((tx) => tx.setSelection({ type: "text", anchor: { blockId: "code", offset: 6 }, focus: { blockId: "code", offset: 12 } }));
@@ -1028,4 +1055,127 @@ it("uses each toggle's live open state when moving selected children", () => {
   element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", ctrlKey: true, metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
   expect(editor.getDoc().blocks.map(b => b.children?.map(c => c.id))).toEqual([["y", "x"], ["u", "v"], undefined]);
   editor.destroy();
+});
+
+describe("format commands", () => {
+  function setup(doc = twoParas()) {
+    const element = document.body.appendChild(document.createElement("div"));
+    const editor = createEditor({ element, registry: coreRegistry, defaultValue: doc });
+    const select = (from: number, to = from, end = "p1") =>
+      editor.update((tx) => tx.setSelection({ type: "text", anchor: { blockId: "p1", offset: from }, focus: { blockId: end, offset: to } }));
+    const type = (data: string) => element.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data, bubbles: true, cancelable: true }));
+    return { editor, select, type };
+  }
+  const color = (color: string) => ({ type: "textColor", attrs: { color } });
+  const link = (href: string) => ({ type: "link", attrs: { href } });
+
+  it("replaces mixed marks across paragraphs and skips code", () => {
+    const doc = twoParas();
+    const keep = [link("/a"), { type: "comment", attrs: { id: "a" } }, { type: "comment", attrs: { id: "b" } }];
+    doc.blocks[0]!.content = [
+      { type: "text", text: "ab", marks: [color("red"), ...keep] },
+      { type: "text", text: "c", marks: [color("green"), { type: "bold" }] },
+    ];
+    doc.blocks.splice(1, 0, { id: "c", type: "codeBlock", props: {}, content: [{ type: "text", text: "x" }] });
+    const { editor, select } = setup(doc);
+    select(1, 2, "p2");
+    const before = editor.getDoc();
+    editor.commands.setMark(color("blue"));
+    const changed = editor.getDoc();
+    expect(changed.blocks[0]!.content).toEqual([
+      { type: "text", text: "a", marks: [keep[0], color("red"), ...keep.slice(1)] },
+      { type: "text", text: "b", marks: [keep[0], color("blue"), ...keep.slice(1)] },
+      { type: "text", text: "c", marks: [{ type: "bold" }, color("blue")] },
+    ]);
+    expect(changed.blocks[1]).toEqual(before.blocks[1]);
+    expect(changed.blocks[2]!.content![0]).toEqual({ type: "text", text: "wo", marks: [color("blue")] });
+    editor.commands.unsetMark(["textColor", "bold"]);
+    expect(editor.getDoc().blocks[0]!.content![1]).toEqual({ type: "text", text: "b", marks: keep });
+    expect(editor.getDoc().blocks[0]!.content![2]).toEqual({ type: "text", text: "c" });
+    editor.commands.undo();
+    expect(editor.getDoc()).toEqual(changed);
+    editor.commands.undo();
+    expect(editor.getDoc()).toEqual(before);
+    editor.destroy();
+  });
+
+  it("ignores an unsafe link and keeps the one that is there", () => {
+    const doc = twoParas();
+    doc.blocks[0]!.content = [{ type: "text", text: "hello", marks: [link("/a")] }];
+    const { editor, select } = setup(doc);
+    const before = editor.getDoc();
+    select(1, 3);
+    editor.commands.setMark(link("file:///a"));
+    expect(editor.getDoc()).toEqual(before);
+    select(2);
+    editor.commands.setMark(link("file:///a"));
+    expect(editor.getActiveMarks()).toEqual([link("/a")]);
+    editor.destroy();
+  });
+
+  it("changes stored marks for the next input", () => {
+    const { editor, select, type } = setup();
+    select(5);
+    editor.commands.setMark(color("red"));
+    editor.commands.setMark(color("blue"));
+    editor.commands.setMark({ type: "bold" });
+    editor.commands.unsetMark("bold");
+    expect(editor.getActiveMarks()).toEqual([color("blue")]);
+    type("!");
+    expect(editor.getDoc().blocks[0]!.content![1]).toEqual({ type: "text", text: "!", marks: [color("blue")] });
+    editor.destroy();
+  });
+
+  it("justifies paragraphs and clears block alignment on left", () => {
+    const { editor, select } = setup();
+    select(1, 2, "p2");
+    editor.commands.setTextAlign("justify");
+    expect(editor.getDoc().blocks.map((b) => b.props.textAlign)).toEqual(["justify", "justify"]);
+    editor.update((tx) => tx.setSelection({ type: "block", ids: ["p2", "p1"] }));
+    editor.commands.setTextAlign("left");
+    expect(editor.getDoc().blocks.map((b) => b.props)).toEqual([{}, {}]);
+    editor.commands.undo();
+    expect(editor.getDoc().blocks.map((b) => b.props.textAlign)).toEqual(["justify", "justify"]);
+    editor.destroy();
+  });
+
+  it("inserts safe links and leaves following input unlinked", () => {
+    const { editor, select, type } = setup();
+    select(0);
+    editor.commands.setLink("javascript:bad");
+    expect(editor.getDoc()).toEqual(twoParas());
+    editor.commands.setLink("example.org", "site");
+    type("!");
+    expect(editor.getDoc().blocks[0]!.content).toEqual([
+      { type: "text", text: "site", marks: [link("https://example.org")] },
+      { type: "text", text: "!hello" },
+    ]);
+    select(10);
+    editor.commands.setLink("/docs");
+    expect(editor.getDoc().blocks[0]!.content!.at(-1)).toEqual({ type: "text", text: "/docs", marks: [link("/docs")] });
+    editor.destroy();
+  });
+
+  it("edits the linkAt span across marks and links a multi-paragraph range", () => {
+    const doc = twoParas();
+    const content = doc.blocks[0]!.content = [
+      { type: "text", text: "ab", marks: [link("/a")] },
+      { type: "text", text: "cd", marks: [{ type: "bold" }, link("/a")] },
+      { type: "text", text: "e", marks: [link("/b")] },
+    ];
+    for (const at of [0, 2, 3, 4]) expect(linkAt(content, at)).toEqual({ from: 0, to: 4, href: "/a" });
+    expect(linkAt(content, 6)).toBeNull();
+    const { editor, select } = setup(doc);
+    select(2);
+    editor.commands.setLink("/new");
+    expect(editor.getDoc().blocks[0]!.content).toEqual([
+      { type: "text", text: "ab", marks: [link("/new")] },
+      { type: "text", text: "cd", marks: [{ type: "bold" }, link("/new")] },
+      content[2],
+    ]);
+    select(3, 2, "p2");
+    editor.commands.setLink("/both");
+    expect(editor.getActiveMarks()).toEqual([link("/both")]);
+    editor.destroy();
+  });
 });

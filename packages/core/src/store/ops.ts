@@ -1,11 +1,11 @@
 // Applies a single primitive Op to a Store, producing the new Store, the set
 // of changed record ids (see commitPatch), and an inverse Op that undoes it.
 
-import { normalizeBlock, normalizeInline, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
+import { canonicalStringify, isText, normalizeBlock, normalizeCodeContent, normalizeInline, normalizeMarks, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
 import { newId } from "../model/id.js";
 import type { Registry } from "../model/schema.js";
-import type { Block, Inline, Json } from "../model/types.js";
-import { canAdmit, collectSubtreeIds, commitPatch, containerInfo, contentLength, flattenBlockRecords, recordToBlock, siblingsOf, sliceContent, spliceContent } from "./store.js";
+import type { Block, Inline, Json, Mark, TextInline } from "../model/types.js";
+import { canAdmit, collectSubtreeIds, commitPatch, containerInfo, contentLength, flattenBlockRecords, recordToBlock, siblingsOf, sliceContent, splitContentAt, spliceContent } from "./store.js";
 import type { BlockRecord, Op, Store } from "./types.js";
 
 export interface ApplyResult {
@@ -18,6 +18,18 @@ function noop(store: Store, op: Op): ApplyResult {
   return { store, changedIds: new Set(), inverse: op };
 }
 
+/** `block` without the nested blocks whose id is already taken, in `store` or earlier in the payload. */
+function withoutExisting(block: Block, store: Store, seen = new Set([block.id])): Block {
+  if (!block.children) return block;
+  const children: Block[] = [];
+  for (const child of block.children) {
+    if (store.records.has(child.id) || seen.has(child.id)) continue;
+    seen.add(child.id);
+    children.push(withoutExisting(child, store, seen));
+  }
+  return { ...block, children };
+}
+
 function opInsertBlock(store: Store, op: Extract<Op, { type: "insertBlock" }>, registry: Registry): ApplyResult {
   const { parentId, index } = op;
   // a block reaching this op is untrusted (programmatic editor.update,
@@ -26,7 +38,14 @@ function opInsertBlock(store: Store, op: Extract<Op, { type: "insertBlock" }>, r
   // ordering) the same way a whole doc gets normalized, so nothing bypasses
   // sanitization just because it arrived one block at a time instead of
   // through createEditor/setDoc's normalizeDoc.
-  const block = normalizeBlock(op.block, registry);
+  //
+  // An id lives in one place only. If the block itself already exists the insert
+  // is refused; a nested block that exists elsewhere (someone moved it out of
+  // the subtree being restored) stays where it is and the rest is inserted.
+  // The refusal depends on nothing but (store, op), so replicas that replay the
+  // same ops from the same store agree on it.
+  if (store.records.has(op.block.id)) return noop(store, op);
+  const block = normalizeBlock(withoutExisting(op.block, store), registry);
   // reject (no-op) rather than insert into a container whose schema
   // doesn't admit this type at all -- same admission rule opSetType/
   // opReplaceBlock use, so a stray insertBlock can never leave the doc
@@ -121,17 +140,6 @@ function opSetProps(store: Store, op: Extract<Op, { type: "setProps" }>, registr
   return { store: next, changedIds, inverse: { type: "setProps", id, patch: oldPatch } };
 }
 
-// a code target has no notion of marks OR non-text inlines (a
-// mention, etc.) -- flatten each to its plain-text representation ("@label"
-// for a mention) instead of silently dropping it (the old stripMarks-only
-// call kept the inline object itself, invisible to every serializer/renderer
-// downstream, since content:'code' readers only ever look at text runs).
-function inlineToCodeText(inl: Inline): Inline {
-  if (inl.type === "text") return inl;
-  const label = (inl as { attrs?: { label?: string } }).attrs?.label;
-  return { type: "text", text: label ? `@${label}` : "" };
-}
-
 function opSetType(store: Store, op: Extract<Op, { type: "setType" }>, registry: Registry): ApplyResult {
   const { id, blockType, props: newProps } = op;
   const rec = store.records.get(id);
@@ -157,15 +165,18 @@ function opSetType(store: Store, op: Extract<Op, { type: "setType" }>, registry:
   const props = sanitizeBlockProps(blockType, normalizeProps(newProps ?? rec.props, newSpec.props));
   if (rec.type === blockType && JSON.stringify(rec.props) === JSON.stringify(props)) return noop(store, op);
   const newRec: BlockRecord = { id: rec.id, type: blockType, props, childIds: rec.childIds, parentId: rec.parentId };
-  if (newSpec.content === "code") newRec.content = normalizeInline((rec.content ?? []).map(inlineToCodeText), registry, { stripMarks: true });
+  if (newSpec.content === "code") newRec.content = normalizeCodeContent(rec.content ?? []);
   else if (newSpec.content === "inline") newRec.content = normalizeInline(rec.content, registry);
 
   const { store: next, changedIds } = commitPatch(store, new Map([[id, newRec]]));
+  if (newSpec.content === "code" && rec.content?.some(i => !isText(i) || i.marks?.length)) {
+    return { store: next, changedIds, inverse: { type: "replaceBlock", id, block: recordToBlock(store, id) } };
+  }
   return { store: next, changedIds, inverse: { type: "setType", id, blockType: rec.type, props: rec.props } };
 }
 
 function opReplaceContent(store: Store, op: Extract<Op, { type: "replaceContent" }>, registry: Registry): ApplyResult {
-  const { id, from, to, inlines } = op;
+  const { id, from, to } = op;
   const rec = store.records.get(id);
   if (!rec) return noop(store, op);
   const spec = registry.blocks.get(rec.type);
@@ -177,6 +188,7 @@ function opReplaceContent(store: Store, op: Extract<Op, { type: "replaceContent"
   if (spec?.content === "none") return noop(store, op);
   const current = rec.content ?? [];
   const oldSlice = sliceContent(current, from, to);
+  const inlines = spec?.content === "code" ? normalizeCodeContent(op.inlines) : op.inlines;
   const spliced = spliceContent(current, from, to, inlines);
   const content: Inline[] = normalizeInline(spliced, registry, { stripMarks: spec?.content === "code" });
 
@@ -224,6 +236,47 @@ function opReplaceBlock(store: Store, op: Extract<Op, { type: "replaceBlock" }>,
   return { store: next, changedIds, inverse: { type: "replaceBlock", id, block: snapshot } };
 }
 
+/** Adds or removes one mark on [from,to) without touching the text. Its
+ * inverse is the flipped setMark when the range was uniform (all text had the
+ * mark, or none did); a mixed range is undone by restoring its old runs, so the
+ * earlier marks come back exactly. */
+function opSetMark(store: Store, op: Extract<Op, { type: "setMark" }>, registry: Registry): ApplyResult {
+  const { id, from, add } = op;
+  const rec = store.records.get(id);
+  if (!rec || registry.blocks.get(rec.type)?.content !== "inline" || !registry.isKnownMark(op.mark.type)) return noop(store, op);
+  const mark = normalizeMarks([op.mark], registry)?.[0];
+  if (!mark) return noop(store, op);
+  // clamped to the text like replaceContent, so a mark replayed onto a shorter undo snapshot still lands
+  const to = Math.min(op.to, contentLength(rec.content));
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to) return noop(store, op);
+  const key = canonicalStringify(mark);
+  const isSame = (m: Mark) => canonicalStringify(m) === key;
+  const [before, rest] = splitContentAt(rec.content ?? [], from);
+  const [mid, after] = splitContentAt(rest, to - from);
+  let withMark = 0;
+  let withoutMark = 0;
+  for (const inl of mid) {
+    if (inl.type !== "text") continue;
+    const t = inl as TextInline;
+    if ((t.marks ?? []).some(isSame)) withMark += t.text.length;
+    else withoutMark += t.text.length;
+  }
+  if (add ? withoutMark === 0 : withMark === 0) return noop(store, op);
+  const changed = mid.map((inl): Inline => {
+    if (inl.type !== "text") return inl;
+    const t = inl as TextInline;
+    const marks = add ? [...(t.marks ?? []), mark] : (t.marks ?? []).filter((m) => !isSame(m));
+    return marks.length ? { type: "text", text: t.text, marks } : { type: "text", text: t.text };
+  });
+  const content = normalizeInline([...before, ...changed, ...after], registry);
+  const uniform = add ? withMark === 0 : withoutMark === 0;
+  const inverse: Op = uniform
+    ? { type: "setMark", id, from, to, mark, add: !add }
+    : { type: "replaceContent", id, from, to, inlines: mid };
+  const { store: next, changedIds } = commitPatch(store, new Map([[id, { ...rec, content }]]));
+  return { store: next, changedIds, inverse };
+}
+
 export function applyOp(store: Store, op: Op, registry: Registry): ApplyResult {
   switch (op.type) {
     case "insertBlock":
@@ -240,5 +293,7 @@ export function applyOp(store: Store, op: Op, registry: Registry): ApplyResult {
       return opReplaceContent(store, op, registry);
     case "replaceBlock":
       return opReplaceBlock(store, op, registry);
+    case "setMark":
+      return opSetMark(store, op, registry);
   }
 }

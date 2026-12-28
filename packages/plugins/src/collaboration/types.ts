@@ -73,8 +73,12 @@ export type CollabMessage = { from: string; to?: string } & (
   | { t: "hello"; user: CollabUser }
   | { t: "welcome"; user: CollabUser; leader: string | null }
   | { t: "leader"; version: number }
-  | { t: "sync-request" }
-  | { t: "snapshot"; version: number; doc: Doc }
+  /** `batch`: the last batch number this client sent (0 or absent: none). */
+  | { t: "sync-request"; batch?: number }
+  /** `settled`: no batch of the addressed client up to this number will be
+   * sequenced from now on. `sequenced`: its highest batch that was; absent when
+   * the authority cannot tell (it restarted without `AuthorityOptions.sequenced`). */
+  | { t: "snapshot"; version: number; doc: Doc; settled?: number; sequenced?: number }
   | { t: "ops"; base: number; batch: number; ops: WireOp[] }
   | { t: "applied"; seq: number; origin: string; batch: number; ops: WireOp[] }
   | { t: "presence"; user: CollabUser; selection: CollabSelection | null; status: CollabPresenceStatus; synced: boolean }

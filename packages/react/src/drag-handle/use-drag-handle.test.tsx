@@ -464,6 +464,39 @@ describe("useDragHandle pointer drop", () => {
     expect(editor.getDoc().blocks[0]?.children?.[0]?.id).toBe("child");
   });
 
+  it("drops at the end of the document when released below the last block, in or past the root", async () => {
+    const doc = twoParas();
+    doc.blocks.push({ id: "p3", type: "paragraph", props: {}, content: [], children: [{ id: "nested", type: "paragraph", props: {}, content: [] }] });
+    render(<Editor defaultValue={doc}><Editor.Content /><Probe /></Editor>);
+    const editor = testEditor();
+    const handle = document.querySelector('[data-testid="handle"]') as HTMLElement;
+    handle.setPointerCapture = () => {};
+    handle.hasPointerCapture = () => true;
+    handle.releasePointerCapture = () => {};
+    editor.getBlockRect = () => FAKE_RECT; // every block ends at y=20, the root at y=400
+    editor.getBlockAtPoint = () => null;
+    const order = () => editor.getDoc().blocks.map((b) => b.id);
+
+    act(() => fireEvent.pointerDown(handle, { button: 0, pointerId: 1 }));
+    act(() => fireEvent.pointerMove(handle, { clientX: 900, clientY: 60 })); // beside the text: no target
+    expect(testState().dropTarget).toBeNull();
+    act(() => fireEvent.pointerMove(handle, { clientX: 90, clientY: 60 })); // in the padding, far right: still not nested
+    expect(testState().dropTarget).toEqual({ targetId: "p3", placement: "after" });
+    act(() => fireEvent.pointerMove(handle, { clientX: -20, clientY: 900 })); // past the root, along the handle gutter
+    expect(testState().dropTarget).toEqual({ targetId: "p3", placement: "after" });
+    act(() => fireEvent.pointerUp(handle, { pointerId: 1 }));
+    expect(order()).toEqual(["p2", "p3", "p1"]);
+
+    // The moved block (now last) is selected; dropping it below itself changes nothing.
+    expect(testState().blockId).toBe("p1");
+    act(() => fireEvent.pointerDown(handle, { button: 0, pointerId: 1 }));
+    act(() => fireEvent.pointerMove(handle, { clientX: 5, clientY: 60 }));
+    expect(testState().dropTarget).toBeNull();
+    act(() => fireEvent.pointerUp(handle, { pointerId: 1 }));
+    act(() => { editor.commands.undo(); });
+    expect(order()).toEqual(["p1", "p2", "p3"]);
+  });
+
   it("falls back to sibling placement when a block cannot contain children", async () => {
     const doc: Doc = {
       version: 1,
@@ -602,16 +635,51 @@ it("announces keyboard moves in Korean", () => {
   render(<Editor defaultValue={twoParas()} locale="ko"><Editor.Content /><Probe /></Editor>);
   const handle = document.querySelector('[data-testid="handle"]') as HTMLElement;
   act(() => fireEvent.keyDown(handle, { key: " " }));
-  expect(testState().announcement).toContain("블록을 선택했습니다");
+  expect(testState().announcement).toContain("블록을 선택했어요");
   act(() => fireEvent.keyDown(handle, { key: "ArrowDown" }));
-  expect(testState().announcement).toBe("1칸 이동했습니다.");
+  expect(testState().announcement).toBe("1칸 이동했어요.");
 });
 
 it("supports partial drag label overrides", () => {
   render(<Editor defaultValue={twoParas()} locale="ko" labels={{ dragDropped: "완료" }}><Editor.Content /><Probe /></Editor>);
   const handle = document.querySelector('[data-testid="handle"]') as HTMLElement;
   act(() => fireEvent.keyDown(handle, { key: " " }));
-  expect(testState().announcement).toContain("블록을 선택했습니다");
+  expect(testState().announcement).toContain("블록을 선택했어요");
   act(() => fireEvent.keyDown(handle, { key: "Enter" }));
   expect(testState().announcement).toBe("완료");
+});
+
+it("pins the expanded handle across portal menus until deletion", () => {
+  const view = render(<Editor defaultValue={twoParas()}><Editor.Content /><Probe />
+    {createPortal(<div data-jul-editor-keep-selection=""><button>Menu</button><button>Submenu</button></div>, document.body)}
+  </Editor>);
+  const handle = view.getByTestId("handle");
+  act(() => handle.focus());
+  handle.setAttribute("aria-expanded", "true");
+  for (const name of ["Menu", "Submenu"]) {
+    const target = view.getByText(name);
+    act(() => target.focus());
+    fireEvent.pointerMove(target, { clientX: 900 });
+    expect(testState().blockId).toBe("p1");
+  }
+  fireEvent.keyDown(handle, { key: " " });
+  expect(testState().dragging).toBe(false);
+  handle.setAttribute("aria-expanded", "false");
+  act(() => fireEvent.pointerDown(document.body));
+  expect(testState().blockId).toBeNull();
+  act(() => handle.focus());
+  handle.setAttribute("aria-expanded", "true");
+  act(() => testEditor().setDoc({ version: 1, blocks: twoParas().blocks.slice(1) }));
+  expect(testState().blockId).toBeNull();
+});
+
+it("keeps clicks and small pointer motions silent", () => {
+  const view = render(<Editor defaultValue={twoParas()} locale="ko"><Editor.Content /><Probe /></Editor>);
+  const handle = view.getByTestId("handle");
+  fireEvent.pointerDown(handle, { clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(handle, { clientX: 12, clientY: 11 });
+  expect(testState().dragging).toBe(false);
+  fireEvent.pointerUp(handle);
+  expect(testState().announcement).toBe("");
+  expect(handle.getAttribute("aria-roledescription")).toBe("끌기 손잡이");
 });

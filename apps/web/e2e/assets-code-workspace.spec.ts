@@ -51,6 +51,23 @@ test("Code Workspace opens file tabs, highlights syntax, and can hide its tree a
   await expect(demo.locator("[data-jul-editor-code-gutter]").first()).toHaveText("");
 });
 
+test("both workspace renderers follow the site's theme and accept host styling", async ({ page }) => {
+  await page.goto("/docs/plugins/code-workspace");
+  const workspace = page.getByTestId("docs-code-workspace").locator('[data-jul-editor-plugin="code-workspace"]');
+  const background = () => workspace.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const ide = page.getByTestId("docs-code-workspace-ide").locator('[data-jul-editor-plugin="code-workspace-ide"]');
+  const ideBackground = () => ide.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const ideDark = await ideBackground();
+  const dark = await background();
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect.poll(background).not.toBe(dark);
+  await expect.poll(ideBackground).not.toBe(ideDark);
+  const title = workspace.locator("[data-jul-editor-code-title]");
+  await title.evaluate((el) => el.classList.add("custom-workspace-title"));
+  await page.addStyleTag({ content: ".custom-workspace-title { color: rgb(10, 40, 80); }" });
+  await expect(title).toHaveCSS("color", "rgb(10, 40, 80)");
+});
+
 test("IDE workspace edits files in place while the basic workspace remains available", async ({ page }) => {
   await page.goto("/docs/plugins/code-workspace");
   const basic = page.getByTestId("docs-code-workspace");
@@ -91,6 +108,19 @@ test("IDE workspace edits files in place while the basic workspace remains avail
   }
   await expect(ide.getByRole("button", { name: "Mark line 1 deleted" })).toHaveAttribute("aria-pressed", "true");
   await expect(ide.getByRole("button", { name: "Mark line 1 added" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("IDE Enter continues the current indentation as one undoable edit", async ({ page }) => {
+  await page.goto("/docs/plugins/code-workspace");
+  const ide = page.getByTestId("docs-code-workspace-ide");
+  await ide.locator("[data-jul-editor-code-preview]").click();
+  const code = ide.getByRole("textbox", { name: "Code", exact: true });
+  await code.fill("function main() {\n  run();");
+  await code.press("End");
+  await code.press("Enter");
+  await expect(code).toHaveValue("function main() {\n  run();\n  ");
+  await code.press("ControlOrMeta+z");
+  await expect(code).toHaveValue("function main() {\n  run();");
 });
 
 // Regression: an added/deleted line is tinted across the whole row (code area to the right of the text), not only in the gutter.
@@ -135,16 +165,16 @@ test("IDE workspace creates folders, renames files, and moves them by drag and d
 
   // Synthetic drag events: with the block selected, the host editor sometimes swallows a native mouse drag.
   const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-  await ide.getByRole("button", { name: "src/Button.tsx" }).dispatchEvent("dragstart", { dataTransfer });
+  await ide.getByRole("button", { name: "src/Button.tsx", exact: true }).dispatchEvent("dragstart", { dataTransfer });
   await ide.getByRole("button", { name: "notes", exact: true }).dispatchEvent("dragover", { dataTransfer });
   await ide.getByRole("button", { name: "notes", exact: true }).dispatchEvent("drop", { dataTransfer });
-  const moved = ide.getByRole("button", { name: "notes/Button.tsx" });
+  const moved = ide.getByRole("button", { name: "notes/Button.tsx", exact: true });
   await expect(moved).toBeVisible();
   await moved.dblclick();
   await ide.getByRole("textbox", { name: "Rename notes/Button.tsx" }).fill("Button.jsx");
   await ide.getByRole("textbox", { name: "Rename notes/Button.tsx" }).press("Enter");
-  await expect(ide.getByRole("button", { name: "notes/Button.jsx" })).toBeVisible();
-  await ide.getByRole("button", { name: "notes/Button.jsx" }).click();
+  await expect(ide.getByRole("button", { name: "notes/Button.jsx", exact: true })).toBeVisible();
+  await ide.getByRole("button", { name: "notes/Button.jsx", exact: true }).click();
   await expect(ide.locator("[data-jul-editor-code-toolbar]")).toContainText("jsx");
 });
 

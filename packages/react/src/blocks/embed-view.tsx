@@ -17,8 +17,8 @@
 
 import type { ReactNode } from "react";
 import { useContext, useState } from "react";
-import { embedIframeSrc, parseEmbedUrl, type EmbedProvider } from "@jul-editor/core";
-import type { VoidRendererProps } from "../context.js";
+import { embedIframeSrc, parseEmbedUrl, sanitizeUrl, type EmbedProvider } from "@jul-editor/core";
+import type { BundledViewProps } from "../context.js";
 import { LabelsContext } from "../context.js";
 
 const EMBED_IFRAME_ALLOW = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -38,15 +38,16 @@ function isHttpUrl(text: string): boolean {
   }
 }
 
-export function EmbedView({ block, selected, updateProps }: VoidRendererProps): ReactNode {
+export function EmbedView({ block, selected, updateProps, readOnly }: BundledViewProps): ReactNode {
   const labels = useContext(LabelsContext);
   const provider = (typeof block.props.provider === "string" ? block.props.provider : "link") as EmbedProvider;
-  const url = typeof block.props.url === "string" ? block.props.url : "";
+  const url = typeof block.props.url === "string" ? (sanitizeUrl(block.props.url, "link") ?? "") : "";
   const id = typeof block.props.id === "string" ? block.props.id : "";
   const title = typeof block.props.title === "string" ? block.props.title : "";
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
 
+  if (!url && readOnly) return <div data-jul-editor-embed data-state="empty" />;
   if (!url) {
     return (
       <div data-jul-editor-embed data-state="empty">
@@ -95,7 +96,7 @@ export function EmbedView({ block, selected, updateProps }: VoidRendererProps): 
           {title || url}
         </a>
       )}
-      {selected && <input aria-label={labels.embedTitle} value={title} onChange={(e) => updateProps({ title: e.target.value })} placeholder={labels.embedTitlePlaceholder} />}
+      {selected && !readOnly && <input aria-label={labels.embedTitle} value={title} onChange={(e) => updateProps({ title: e.target.value })} placeholder={labels.embedTitlePlaceholder} />}
     </div>
   );
 }

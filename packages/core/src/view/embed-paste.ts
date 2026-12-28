@@ -58,18 +58,16 @@ export function tryEmbedPaste(
   sel: Selection,
   getState: () => EditorState,
   runDispatch: (build: (tx: Transaction) => Transaction) => TransactionResult,
+  local?: ReadonlySet<PasteUrlInterceptor>,
 ): boolean {
   const trimmed = text.trim();
   if (!BARE_URL_RE.test(trimmed)) return false;
   if (sel.type !== "text" || sel.anchor.blockId !== sel.focus.blockId || sel.anchor.offset !== sel.focus.offset) return false;
   const blockId = sel.anchor.blockId;
-  if (pasteUrlInterceptors.size > 0) {
-    const iurl = /^www\./i.test(trimmed) ? `https://${trimmed}` : trimmed;
-    for (const fn of [...pasteUrlInterceptors]) if (fn({ url: iurl, sel, getState, runDispatch })) return true;
-  }
+  const url = /^www\./i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  for (const fn of [...(local ?? []), ...pasteUrlInterceptors]) if (fn({ url, sel, getState, runDispatch })) return true;
   const rec = getState().store.records.get(blockId);
   if (!rec || rec.type !== "paragraph" || (rec.content ?? []).length > 0) return false;
-  const url = /^www\./i.test(trimmed) ? `https://${trimmed}` : trimmed;
   const parsed = parseEmbedUrl(url);
   if (!EMBEDDABLE.has(parsed.provider)) return false;
 

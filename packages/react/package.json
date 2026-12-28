@@ -1,6 +1,6 @@
 {
   "name": "@jul-editor/react",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "React bindings for JulEditor: Editor components, hooks and a read-only document view.",
   "license": "MIT",
   "homepage": "https://byeongminlee.github.io/jul-editor/",
@@ -28,16 +28,18 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./table.css": "./dist/table.css"
   },
   "files": [
     "dist",
     "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && cp src/table/table.css dist/table.css",
     "test": "vitest run"
   },
   "peerDependencies": {

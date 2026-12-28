@@ -3,9 +3,10 @@
 // Toggle renderer. Editing mode: mounted in the block's decorated slot (chevron button only), and
 // mirrors `data-jul-editor-open` / `data-toggle-level` onto the wrapper so CSS can hide the children
 // container while collapsed (the children stay in the DOM and the model, only display changes, so
-// selection/drag/search of the doc never loses them). Read-only mode (EditorView renderers):
-// wraps the already rendered body and keeps its own local open state.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+// selection/drag/search of the doc never loses them). Read-only mode keeps its own local open state;
+// EditorView mounts it in the same slot (`decoration`), any other host without an editor gets the
+// already rendered body wrapped.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { syncWrapperAttrs } from "../notion-shared/wrapper-attrs.js";
 import type { PluginViewProps } from "../view-props.js";
@@ -44,15 +45,20 @@ export interface ToggleViewProps extends PluginViewProps {
   children?: ReactNode;
   className?: string | ToggleClassNames;
   openStore?: ToggleOpenStore;
+  /** Mounted in the block's decoration slot by EditorView: draw the chevron only. */
+  decoration?: boolean;
 }
 
 const NOOP_SUBSCRIBE = () => () => {};
 
-export function ToggleView({ block, editor, readOnly, children, className, openStore, updateProps, locale }: ToggleViewProps): ReactNode {
+export function ToggleView({ block, editor, readOnly, children, className, openStore, decoration, updateProps, locale }: ToggleViewProps): ReactNode {
   const { open: propOpen, level } = readToggle(block.props);
   const classes = typeof className === "string" ? { container: className } : (className ?? {});
-  const ref = useRef<HTMLSpanElement | null>(null);
+  const ref = useRef<HTMLElement | null>(null);
   const [localOpen, setLocalOpen] = useState(propOpen);
+  // Read-only folding is view-only state. Re-seed it from the model whenever the model's open
+  // changes, so the first fold after a lock starts from what the reader sees, not a stale mount value.
+  useEffect(() => setLocalOpen(propOpen), [propOpen]);
   const storeOpen = useSyncExternalStore(
     openStore?.subscribe ?? NOOP_SUBSCRIBE,
     () => openStore?.get(block.id),
@@ -61,12 +67,13 @@ export function ToggleView({ block, editor, readOnly, children, className, openS
   const open = readOnly ? (storeOpen ?? localOpen) : (storeOpen ?? propOpen);
   const ko = locale === "ko";
 
-  // The model's open state is mirrored onto the wrapper by core (toggleBlock.wrapperAttrs). Only a
-  // per-viewer openStore can disagree with the model, so it alone overrides the attribute here.
+  // The model's open state is mirrored onto the wrapper by core (toggleBlock.wrapperAttrs), and CSS
+  // hides the children from that wrapper attribute. A per-viewer openStore or a read-only fold can
+  // disagree with the model, so the effective `open` is written here. Equal values are no-ops, and
+  // leaving read-only writes the model value back.
   useLayoutEffect(() => {
-    if (readOnly || storeOpen === undefined) return;
     syncWrapperAttrs(ref.current, { "data-jul-editor-open": String(open) });
-  }, [readOnly, open, storeOpen]);
+  }, [open]);
 
   const toggle = () => {
     const next = !open;
@@ -93,9 +100,11 @@ export function ToggleView({ block, editor, readOnly, children, className, openS
     </button>
   );
 
-  if (readOnly) {
+  // Without an editor or a decoration slot the body is this view's to wrap, styled by its own data-jul-toggle
+  // markup. In a slot (editor, EditorView) the body is already beside it and the markup stays the edit markup.
+  if (readOnly && !editor && !decoration) {
     return (
-      <div data-jul-toggle="" data-jul-editor-open={String(open)} data-toggle-level={level || undefined} className={classes.container}>
+      <div ref={(el) => { ref.current = el; }} data-jul-toggle="" data-jul-editor-open={String(open)} data-toggle-level={level || undefined} className={classes.container}>
         {chevron}
         {children}
       </div>

@@ -3,14 +3,16 @@ import { ensureUniqueIds } from "./id.js";
 import type { Registry } from "./schema.js";
 import type { Doc } from "./types.js";
 import { validateDoc, type Issue } from "./validate.js";
+import { CURRENT_VERSION, isValidVersion } from "./version.js";
 
-export const CURRENT_VERSION = 1;
+export { CURRENT_VERSION };
 
 export type Migration = (doc: Doc) => Doc;
 
 /** Applies migrations[v] in order, v from doc.version up to CURRENT_VERSION - 1. */
 export function migrate(doc: Doc, migrations: Record<number, Migration> = {}): Doc {
   let d = doc;
+  if (!isValidVersion(d?.version)) throw new RangeError("Invalid document version");
   let v = d.version ?? 0;
   while (v < CURRENT_VERSION) {
     const step = migrations[v];

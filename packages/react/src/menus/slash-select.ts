@@ -3,7 +3,7 @@
 // current empty block, else insert after; blocks without a text slot get a
 // trailing paragraph that takes the caret"). Kept separate from SlashMenu.tsx so it's plain, testable logic
 // with no JSX.
-import type { Block, BlockRecord, ChildrenKind, EditorState, Registry } from "@jul-editor/core";
+import type { Block, BlockRecord, ChildrenKind, EditorState, Inline, Registry } from "@jul-editor/core";
 import { admit, buildTableBlock, contentLength, newId, siblingsOf } from "@jul-editor/core";
 import type { UseSuggestionSelectCtx } from "./use-suggestion.js";
 import type { SlashItem } from "./slash-items.js";
@@ -52,14 +52,23 @@ function admits(ctx: SlashContext, registry: Registry, type: string): boolean {
   return admit(type, registry.blocks.get(type), ctx.parentType, ctx.parentChildren);
 }
 
+/** The inline content (a status or date chip) of an item that only wraps it in
+ * a paragraph. Null for an item that is a block of its own. */
+function inlineOf(item: SlashItem): Inline[] | null {
+  if (item.type !== "paragraph" || !item.create) return null;
+  const { content, children } = item.create();
+  return content?.length && !children?.length ? content : null;
+}
+
 /** Whether picking `item` with the caret in `blockId` can actually change
  * the document: the new block (and, for a block without a text slot, its
  * trailing paragraph) must be allowed where it would land. A table cell,
- * for one, admits none of them, so the slash menu shows nothing there. */
+ * for one, admits no blocks, so the slash menu offers only chips there. */
 export function canInsertSlashItem(item: SlashItem, state: EditorState, blockId: string, registry: Registry): boolean {
   const ctx = slashContext(state, blockId, registry);
   if (!ctx) return false;
   if (registry.blocks.get(ctx.rec.type)?.content === "code") return false;
+  if (registry.blocks.get(ctx.rec.type)?.content === "inline" && inlineOf(item)) return true;
   if (!admits(ctx, registry, item.type)) return false;
   return hasCursorSlot(registry, item.type) || admits(ctx, registry, "paragraph");
 }
@@ -77,18 +86,31 @@ export function selectSlashItem(item: SlashItem, ctx: UseSuggestionSelectCtx, re
   // slot, otherwise swapped for the new block. A slash typed after other
   // text (or in a block with nested children) inserts after instead.
   const wholeBlock = rec.childIds.length === 0 && range.from === 0 && range.to === contentLength(rec.content);
+  // A chip goes where the slash was typed, unless it can take over an empty block.
+  const chip = wholeBlock && rec.type === "paragraph" ? null : inlineOf(item);
+  if (chip && registry.blocks.get(rec.type)?.content === "inline") {
+    const content: Inline[] = [...chip, { type: "text", text: " " }];
+    const point = { blockId: range.blockId, offset: range.from + contentLength(content) };
+    editor.update((tx) => tx.replaceContent(range.blockId, range.from, range.to, content).setSelection({ type: "text", anchor: point, focus: point }));
+    return;
+  }
+  // One create() call: its content (e.g. a status chip) and children must both survive.
+  const created = item.create ? item.create() : null;
 
   editor.update((tx) => {
     let t = tx.replaceContent(range.blockId, range.from, range.to, []);
-    if (cursorSlot && wholeBlock) {
-      t = t.setType(range.blockId, item.type, item.props);
-      const point = { blockId: range.blockId, offset: 0 };
+    if (cursorSlot && wholeBlock && !created?.children?.length) {
+      t = t.setType(range.blockId, item.type, created ? created.props : item.props);
+      // Converted in place: the created content goes into the emptied block, the caret ends after it.
+      const content = created?.content ?? [];
+      if (content.length) t = t.replaceContent(range.blockId, 0, 0, content);
+      const point = { blockId: range.blockId, offset: contentLength(content) };
       return t.setSelection({ type: "text", anchor: point, focus: point });
     }
-    const block = buildBlockForItem(registry, item);
+    const block = created ?? buildBlockForItem(registry, item);
     t = t.insertBlock(parentId, index + 1, block);
     if (cursorSlot) {
-      const point = { blockId: block.id, offset: 0 };
+      const point = { blockId: block.id, offset: contentLength(block.content ?? []) };
       return t.setSelection({ type: "text", anchor: point, focus: point });
     }
     const after: Block = { id: newId(), type: "paragraph", props: {}, content: [] };

@@ -15,7 +15,7 @@
 // every href/src) and then has every single block id reissued, never just
 // the ones fromJSON's own ensureUniqueIds happened to find colliding.
 
-import { fromHTML } from "../serde/from-html.js";
+import { fromHTML, plainTextFromHTML } from "../serde/from-html.js";
 import { fromMarkdown } from "../serde/from-markdown.js";
 import { toHTML } from "../serde/to-html.js";
 import { toMarkdown } from "../serde/to-markdown.js";
@@ -26,6 +26,7 @@ import { newId } from "../model/id.js";
 import { CURRENT_VERSION, fromJSON, toJSON } from "../model/migrate.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Doc } from "../model/types.js";
+import { withResolvedMentionLabels } from "../view/mention-display.js";
 
 export type { PendingUpload } from "../serde/types.js";
 
@@ -43,8 +44,9 @@ function chipsAsLabels(markdown: string): string {
   return markdown.replace(INTERNAL_LINK, (_, label: string) => label.replace(/\\(.)/g, "$1"));
 }
 
-export function encodeClipboard(fragment: Doc, opts: { registry?: Registry } = {}): ClipboardEncodeResult {
+export function encodeClipboard(input: Doc, opts: { registry?: Registry } = {}): ClipboardEncodeResult {
   const registry = opts.registry ?? coreRegistry;
+  const fragment = withResolvedMentionLabels(input);
   return {
     "text/plain": chipsAsLabels(toMarkdown(fragment, { registry }).markdown),
     "text/html": toHTML(fragment, { registry }),
@@ -75,11 +77,12 @@ export function decodeClipboard(
   const registry = opts.registry ?? coreRegistry;
   const files = extractFiles(data);
 
-  // "paste as plain text": ignore json/html and never run markdown, one
-  // paragraph per line (still falls back to nothing if there is no text/plain).
+  // Plain paste never falls through to rich formats or Markdown.
   if (opts.plain) {
-    const text = safeGetData(data, "text/plain");
-    if (text || !safeGetData(data, "text/html")) return { doc: plainTextToDoc(text, registry), lossy: [], pendingUploads: [], files };
+    let text = safeGetData(data, "text/plain");
+    const html = !text && safeGetData(data, "text/html");
+    if (html) text = plainTextFromHTML(html, opts.parser);
+    return { doc: plainTextToDoc(text, registry), lossy: [], pendingUploads: [], files };
   }
 
   const julEditorJson = safeGetData(data, "application/x-jul-editor+json");
@@ -155,11 +158,29 @@ function reissueAllIds(doc: Doc): Doc {
 // Anything else (including a prose line with a single stray asterisk) stays
 // plain paragraphs.
 const MD_LINE_RE = /^[ \t]{0,3}(#{1,6}(?=[ \t]|$)|[-*+][ \t]|\d+[.)][ \t]|>|```|\|.*\||([-*_])(?:[ \t]*\2){2,}[ \t]*$)/m;
-const MD_BRACKET_RE = /\[[^\]]*\]\([^)]*\)/;
 const MD_INLINE_RES = [/\*\*[^*\n]+\*\*/g, /(?:^|\s)__[^_\n]+__(?=\s|$)/g, /~~[^~\n]+~~/g, /`[^`\n]+`/g, /==[^=\n]+==/g];
 
 function looksLikeMarkdown(text: string): boolean {
-  if (MD_LINE_RE.test(text) || MD_BRACKET_RE.test(text)) return true;
+  if (MD_LINE_RE.test(text)) return true;
+  let label = -1;
+  let destination = false;
+  const defined = new Set<string>();
+  const used = new Set<string>();
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\") {
+      i++;
+    } else if (ch === "[") {
+      label = i;
+    } else if (ch === "]" && label >= 0) {
+      if (text[i + 1] === "(") destination = true;
+      // "[INFO]: started" is a log line unless something refers to it
+      const isDefinition = text[i + 1] === ":" && (label === 0 || text[label - 1] === "\n");
+      (isDefinition ? defined : used).add(text.slice(label + 1, i).toLowerCase());
+      label = -1;
+    } else if (ch === ")" && destination) return true;
+  }
+  for (const name of defined) if (used.has(name)) return true;
   let hits = 0;
   for (const re of MD_INLINE_RES) hits += text.match(re)?.length ?? 0;
   if (hits === 0) return false;

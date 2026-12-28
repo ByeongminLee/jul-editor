@@ -10,7 +10,11 @@ Choose a file in the left tree. Its tab opens above the code. Select the block t
 
 Use `CodeWorkspaceIDEView` when authors work with files often. The tree, tabs, and line numbers remain in place while editing. Use the folder and plus buttons in the Explorer, or the controls inside a folder, then type a name and press Enter. Click a file once to open its editable code; double-click a file or folder to rename it. Drag an entry onto a folder to move it, or onto the Explorer background to move it to the root. Check a file at the right edge of the tree to keep its tab open by default. Creating or renaming a file sets its language from `.tsx`, `.css`, and other recognized extensions; the basic renderer also allows a manual language value.
 
+In the code editor, Enter keeps the current indentation. Tab inserts two spaces or indents the selected lines. Shift+Tab removes one level of indentation.
+
 The code pane has separate **+** and **−** line controls. Click a line's marker or enter ranges such as `3-7, 11` for each kind. These markers change the presentation and remain in document JSON; they do not edit the source text or run a diff algorithm. Code is edited directly in the pane.
+
+Select a tree entry and use its arrow buttons or Alt+↑/↓ to reorder siblings. The document saves the order in `treeOrder`. Drag an open tab or press Alt+←/→ to reorder tabs in the current view.
 
 <Demo example="code-workspace-ide" />
 
@@ -53,7 +57,7 @@ const doc: Doc = { version: 1, blocks: [{
 
 ## Swap the renderer and its theme
 
-The two views use the same `codeWorkspace` block and saved data. The basic renderer needs no extra setup. For the IDE preset, replace the renderer under that key. It includes its own dark palette; pass only the colors you want to change through `theme`. `defaultOpenPaths` and `defaultActivePath` control the first local tab state; `pinnedPaths` in the block are saved and reopened. You may also replace the renderer with your own React component without changing the block schema.
+The two views use the same `codeWorkspace` block and saved data. The basic renderer needs no extra setup. For the IDE preset, replace the renderer under that key. Both views follow the host’s CSS `color-scheme`. Pass individual colors through `theme` to override the IDE palette. `defaultOpenPaths` and `defaultActivePath` control the first local tab state; `pinnedPaths` in the block are saved and reopened. You may also replace the renderer with your own React component without changing the block schema.
 
 ```tsx
 import type { Doc } from "@jul-editor/core";
@@ -90,6 +94,7 @@ export function ArticleEditor({ doc }: { doc: Doc }) {
 | --- | --- |
 | `files: { path, language, code, addedLines?, removedLines? }[]` | Source files and 1-based changed-line numbers. The IDE infers language when it creates a file. |
 | `folders?: string[]` | Empty folders and explicit folder paths. Parent folders also appear from file paths. |
+| `treeOrder?: string[]` | Sibling paths in their saved Explorer order. |
 | `pinnedPaths?: string[]` | Tabs that reopen from saved JSON. Paths must name existing files. |
 | `title?`, `showTree?`, `showTabs?`, `showLineNumbers?` | Basic renderer display options. |
 | `theme?: Partial<CodeWorkspaceIDETheme>` | IDE colors for background, sidebar, panel, text, borders, accent, diff, and syntax tokens. |

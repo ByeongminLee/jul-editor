@@ -1,5 +1,17 @@
 `Editor.View` renders a saved `Doc` without creating an editor instance. It has no contenteditable surface, caret, toolbar, or upload actions. Pass the same host CSS class and block renderer keys used while editing; images, tables, marks, charts, and custom blocks keep their presentation.
 
+## Streaming Markdown
+
+Pass the accumulated text and completion flag to `StreamingMarkdownView`. It previews the unfinished block as chunks arrive and parses the original text on completion. To consume an async string stream, pass `source` and receive the finished document in `onDone`.
+
+<Demo example="stream" />
+
+```tsx
+import { StreamingMarkdownView } from "@jul-editor/plugins/stream";
+
+<StreamingMarkdownView text={markdownSoFar} done={finished} />
+```
+
 ## Edit once, display anywhere
 
 Edit the document below, then switch to View. The same `Doc` is rendered without inputs. The chart and the `customCard` block each use a renderer registered under their block type.
@@ -63,6 +75,12 @@ export function SavedDocument() {
 ```
 
 This example includes the saved JSON and custom block definition so you can copy it as-is. In an app, replace `savedJson` with the value from your database or API. Inline chart data works without a provider; URL and view-ID sources need the same data resolver provider used by the editor. Code Workspace keeps file navigation and tabs while hiding mutation controls. Replace any renderer by key for a different read-only layout.
+
+A block spec with `decorated: true` (callout, toggle, decision) draws its body itself in both screens. Its renderer receives `decoration: true` and no `children`, and draws only the icon or button beside the body.
+
+Pass custom marks and inlines through `marks` and `inlines`. Pass the kinds list of `Editor.MentionMenu` as `mentionKinds` to show current mention names. Names resolve in the browser; server output shows a pending text, never the stored name. Wrap the view in `TocDocProvider` from `@jul-editor/plugins/toc` to fill a table of contents block.
+
+Pass the same `highlighter` as the editor to color code blocks, and `labels` to change the built-in text. To share one renderer map between the editor and the view, type it as `SharedRenderers`. Create the `blocks`, `marks`, and `highlighter` values outside the component so they stay the same between renders.
 
 <Note>
 

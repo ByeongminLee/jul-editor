@@ -19,8 +19,13 @@ test("table controls edit the document grid", async ({ page }) => {
   const cell = demo.locator('[data-type="tableCell"] [data-jul-editor-content]').first();
   await expect(cell).toBeVisible();
   await cell.click();
-  await demo.getByRole("button", { name: "Add row below" }).click();
+  const tools = page.getByRole("group", { name: "Table editing" });
+  await tools.getByRole("button", { name: "Add row below" }).click();
   await expect(demo.locator('[data-type="tableRow"]')).toHaveCount(3);
+  const width = tools.getByRole("spinbutton", { name: "Column width" });
+  await width.fill("180");
+  await width.press("Enter");
+  await expect.poll(async () => (await demo.locator('[data-type="tableCell"]').first().boundingBox())?.width).toBe(180);
 });
 
 test("image controls and embed validation are live", async ({ page }) => {
@@ -140,4 +145,28 @@ test("curated and showcase slash menus open above a caret near the bottom of the
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await openLow(page.locator(".jul-editor-theme [data-jul-editor-focused] [data-jul-editor-content]").first(), page.locator(".slash-menu:visible"));
+});
+
+test("read-only docs receive and replay Markdown chunks", async ({ page }) => {
+  await page.goto("/docs/core/read-only-view");
+  const stream = page.locator("[data-jul-editor-stream-view]");
+  const advance = page.getByRole("button", { name: "Receive next chunk" });
+  await advance.click();
+  await expect(stream).toContainText("Your order ships this");
+  await advance.click();
+  await advance.click();
+  await expect(stream).toContainText("Check the tracking number.");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(stream).not.toContainText("Your order");
+});
+
+test("theme guide switches the live code palette", async ({ page }) => {
+  await page.goto("/docs/core/styling-i18n-performance");
+  const demo = page.locator(".docs-highlight-demo");
+  const palette = demo.getByRole("combobox", { name: "Palette" });
+  await expect(palette).toBeVisible();
+  const accent = () => demo.evaluate((el) => getComputedStyle(el).getPropertyValue("--jul-editor-code-accent"));
+  const before = await accent();
+  await palette.selectOption("jul-colorblind");
+  await expect.poll(accent).not.toBe(before);
 });

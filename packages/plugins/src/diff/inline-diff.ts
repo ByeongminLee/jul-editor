@@ -3,7 +3,7 @@
 // two-sided/GitHub-like block list DiffView renders. DOM-free and React-free (runs in plain node).
 //
 // It is a second projection of the SAME engine: `diffDocs` (./diff.ts) does the classification
-// (id-based match, LIS move detection, fast-diff over flattened inline text). This file only
+// (id-based match, LIS move detection, character diff over flattened inline text). This file only
 //  1. maps the DiffTree into display blocks that carry text SEGMENTS (same/ins/del/fmt) holding
 //     real marked `Inline[]` runs (so a React layer can render marks via renderPlainContent), and
 //  2. enumerates the discrete, individually decidable CHANGES with stable ids. The change list is
@@ -149,7 +149,7 @@ interface Collector {
   push(change: Omit<InlineChange, "attribution">): string;
 }
 
-/** Builds same/ins/del/fmt segments for one block from the engine's fast-diff ops. A run of
+/** Builds same/ins/del/fmt segments for one block from the engine's character-diff ops. A run of
  * non-equal ops between two equal ops is ONE hunk (delete + insert pair = one replacement). */
 function buildSegments(
   block: { id: string; type: string },

@@ -171,6 +171,7 @@ export function collapsedToggleAncestors(editor: Editor, id: string): string[] {
 }
 
 export const toggleSlashItem: SlashItem = {
+  id: "toggle",
   type: "toggle",
   title: "Toggle",
   keywords: ["toggle", "details", "collapse", "accordion", "토글", "접기", "펼치기"],
