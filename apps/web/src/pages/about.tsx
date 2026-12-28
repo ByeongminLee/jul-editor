@@ -59,19 +59,17 @@ export default function About() {
     <AboutDiagramFonts />
     <div className="wrap about-wrap">
       <header className="about-hero">
-        <div><span className="about-eyebrow">ABOUT / JULEDITOR</span>
+        <div>
           <h1>{meta?.title}</h1>
           <p>{meta?.subtitle}</p>
         </div>
         <div className="about-hero-model" aria-label={t("Document model illustration", "문서 모델 도식")}>
-          <div><span>DOC / 01</span><span>JULEDITOR</span></div>
-          <Code title="json" locale={locale}>{`{
+          <Code title={t("Document JSON", "문서 JSON")} language="json" locale={locale}>{`{
   "version": 1,
   "blocks": [
     { "id": "b1", "type": "paragraph" }
   ]
 }`}</Code>
-          <div><span>{t("EDIT", "편집")}</span><b>→</b><span>{t("SAVE", "저장")}</span><b>→</b><span>{t("VIEW", "보기")}</span></div>
         </div>
       </header>
       <article className="mdx-doc-content about-article">{AboutContent ? <AboutContent components={aboutComponents} /> : <p role="status">{t("Loading About…", "About 페이지 불러오는 중…")}</p>}</article>

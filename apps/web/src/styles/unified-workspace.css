@@ -1,13 +1,15 @@
-.unified-workspace { min-width: 0; overflow: hidden; border: 1px solid var(--line, #34343a); border-radius: 10px; background: var(--surface, #111114); color: var(--text, #f4f4f5); box-shadow: none; }
-.unified-workspace .unified-window-top { height: 44px; background: var(--surface, #111114); border-bottom: 1px solid var(--line, #34343a); color: var(--muted, #a1a1aa); }
+.unified-workspace { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); color: var(--text); }
+.home-live .unified-workspace, .playground-workspace .unified-workspace { box-shadow: 0 12px 34px var(--shadow-color); }
+.unified-workspace .unified-window-top { height: 46px; gap: 9px; background: var(--surface); border-bottom: 1px solid var(--line); color: var(--muted); }
+.workspace-file-icon { flex: none; color: var(--accent); }
 .unified-window-top strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #f4f4f5); }
 .unified-window-actions { display: inline-flex; align-items: center; gap: 16px; margin-left: auto; white-space: nowrap; }
 .unified-workspace .workspace-action { padding: 7px 0 7px 8px; cursor: pointer; }
 .unified-workspace .workspace-action:hover { color: var(--accent, #f97316); }
-.unified-view-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 0 12px; border-bottom: 1px solid var(--line, #34343a); background: var(--surface-2, #17171a); scrollbar-width: thin; }
-.unified-view-tabs button { flex: none; min-height: 43px; padding: 0 15px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted, #a1a1aa); font-size: 11px; font-weight: 700; letter-spacing: .01em; cursor: pointer; }
-.unified-view-tabs button:hover { color: var(--text, #f4f4f5); }
-.unified-view-tabs button[aria-selected=true] { border-bottom-color: var(--accent, #f97316); color: var(--accent, #f97316); }
+.unified-view-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--surface); scrollbar-width: thin; }
+.unified-view-tabs button { flex: none; min-height: 34px; padding: 0 13px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; }
+.unified-view-tabs button:hover { background: var(--surface-2); color: var(--text); }
+.unified-view-tabs button[aria-selected=true] { background: var(--accent-soft); color: var(--accent); }
 .unified-view-tabs button:focus-visible, .unified-workspace button:focus-visible, .unified-workspace textarea:focus-visible { outline: 2px solid var(--accent, #f97316); outline-offset: -2px; }
 .unified-workspace .unified-editor-view .editor-content { min-height: 480px; }
 .unified-workspace[data-variant=home] .unified-editor-view .editor-content { min-height: 380px; }

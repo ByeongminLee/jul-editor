@@ -1,4 +1,4 @@
-JulEditor는 npm 패키지 세 개로 배포됩니다. `@jul-editor/core`, `@jul-editor/react`, `@jul-editor/plugins`(차트·다이어그램·표·코드·코드 작업 공간·데이터·문서 비교)이며 React 18과 19를 지원합니다. 무거운 렌더러는 선택형 peer 의존성이라 쓰는 것만 설치하면 됩니다.
+JulEditor는 npm 패키지 세 개로 배포됩니다. `@jul-editor/core`, `@jul-editor/react`, `@jul-editor/plugins`이며 React 18과 19를 지원합니다. 무거운 렌더러는 선택형 peer 의존성이라 쓰는 것만 설치하면 됩니다.
 
 ## 설치
 
@@ -8,7 +8,7 @@ pnpm add @jul-editor/core @jul-editor/react react react-dom
 pnpm add @jul-editor/plugins
 pnpm add recharts   # 차트
 pnpm add mermaid    # 다이어그램
-pnpm add lowlight   # 코드 하이라이트
+pnpm add lowlight   # lowlight 어댑터 또는 코드 작업 공간
 ```
 
 npm이나 yarn도 똑같이 쓸 수 있습니다(`npm install @jul-editor/core @jul-editor/react`). peer가 없으면 해당 플러그인은 오류 대신 안내 문구나 하이라이트 없는 코드로 표시됩니다.

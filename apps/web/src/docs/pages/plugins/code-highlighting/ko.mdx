@@ -6,8 +6,6 @@
 
 파일 트리·탭·줄 번호·추가/삭제 표시는 별도 [코드 작업 공간](/docs/plugins/code-workspace) 플러그인을 사용하세요. 기본 코드 블록은 편집 가능한 단일 코드 조각으로 유지됩니다.
 
-<Demo example="code-blocks" />
-
 ```tsx
 import { useEffect } from "react";
 import { Editor, createCodeBlockRenderer, useEditor } from "@jul-editor/react";
@@ -30,3 +28,17 @@ function HighlightSetup() {
 ::highlight(jul-editor-string) { color: #a0c793; }
 ::highlight(jul-editor-comment) { color: #8f959d; }
 ```
+
+## 줄 단위 구문 강조
+
+아래처럼 기존 등록 코드의 하이라이터를 교체하면 JavaScript, TypeScript, Python 등 기본 지원 언어에서 바뀐 줄부터 다시 분석합니다. 다른 언어는 선택한 fallback이 처리합니다.
+
+```ts
+import { createJulHighlighter } from "@jul-editor/plugins/highlights";
+import { createLowlightHighlighter } from "@jul-editor/plugins/code";
+
+const highlighter = createJulHighlighter({ fallback: createLowlightHighlighter() });
+const unregister = editor.registerHighlighter(highlighter);
+```
+
+<Demo example="code-blocks" />

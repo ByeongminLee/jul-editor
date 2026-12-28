@@ -1,5 +1,11 @@
 `@jul-editor/plugins/pages` turns the editor into a Word-like paged document: sheets with margins, page breaks, header and footer tokens, zoom, print CSS, and DOCX import and export. Pagination is a visual layer around the editor, and the document model stays an ordinary `Doc`.
 
+## Edit and export a document
+
+Edit the sample agreement, export it as a DOCX file, then import the file to see the result.
+
+<Demo example="pages-docx" />
+
 ```tsx
 import { PagedEditor, PageBreakView, pageBreak, ZoomControl, PageSettingsPanel,
   DEFAULT_SETTINGS } from "@jul-editor/plugins/pages";

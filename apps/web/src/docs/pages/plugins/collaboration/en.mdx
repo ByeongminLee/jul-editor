@@ -1,5 +1,11 @@
 `@jul-editor/plugins/collaboration` adds real-time co-editing on top of the core's op model, without Yjs. The host app supplies only a transport. Remote carets and selections are drawn for you, and undo stays local.
 
+## Edit either copy
+
+Type in either editor. Mina and Jun share a document through an in-memory transport in this tab.
+
+<Demo example="collaboration" />
+
 ```tsx
 import { CollabAvatars, createBroadcastChannelTransport, useCollaboration } from "@jul-editor/plugins/collaboration";
 import { useEditor } from "@jul-editor/react";

@@ -38,10 +38,17 @@ test("tag suggestions insert a structured tag and update serialized output", asy
 });
 
 test("optional plugin examples render on their pages and docs stay readable in Korean", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/docs/plugins/data-table");
-  await expect(page.locator('.docs-plugin-demo [data-jul-editor-plugin="dataTable"]')).toBeVisible();
+  const table = page.locator('.docs-plugin-demo [data-jul-editor-plugin="dataTable"]');
+  await table.click();
+  await expect(table.getByLabel("Table range")).toBeVisible();
+  await expect(page.locator(".docs-plugin-demo .docs-demo-content")).toHaveCSS("max-height", "none");
   await page.goto("/docs/plugins/diagram");
-  await expect(page.locator('.docs-plugin-demo [data-testid="jul-editor-diagram-preview"]')).toBeVisible({ timeout: 20000 });
+  const diagram = page.getByTestId("jul-editor-diagram-preview");
+  await expect(diagram).toBeVisible({ timeout: 20000 });
+  const label = diagram.getByText("Idea", { exact: true });
+  await expect.poll(async () => (await label.boundingBox())?.height ?? 0).toBeGreaterThan(12);
   await page.goto("/docs/plugins/code-highlighting");
   await expect(page.locator('.docs-plugin-demo [data-jul-editor-code-chrome]')).toBeVisible();
   await page.getByRole("button", { name: "한국어" }).click();

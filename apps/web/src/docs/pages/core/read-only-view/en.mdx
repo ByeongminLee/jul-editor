@@ -1,5 +1,17 @@
 `Editor.View` renders a saved `Doc` without creating an editor instance. It has no contenteditable surface, caret, toolbar, or upload actions. Pass the same host CSS class and block renderer keys used while editing; images, tables, marks, charts, and custom blocks keep their presentation.
 
+## Streaming Markdown
+
+Pass the accumulated text and completion flag to `StreamingMarkdownView`. It previews the unfinished block as chunks arrive and parses the original text on completion. To consume an async string stream, pass `source` and receive the finished document in `onDone`.
+
+<Demo example="stream" />
+
+```tsx
+import { StreamingMarkdownView } from "@jul-editor/plugins/stream";
+
+<StreamingMarkdownView text={markdownSoFar} done={finished} />
+```
+
 ## Edit once, display anywhere
 
 Edit the document below, then switch to View. The same `Doc` is rendered without inputs. The chart and the `customCard` block each use a renderer registered under their block type.

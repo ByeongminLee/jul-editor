@@ -69,11 +69,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .stage-orbit-one { width: 590px; height: 590px; right: -75px; top: -30px; }
 .stage-orbit-two { width: 455px; height: 455px; right: -6px; top: 39px; background: radial-gradient(circle, #e4edf8 0, #edf3f8 58%, transparent 70%); opacity: .6; }
 .window-top { height: 42px; display: flex; align-items: center; gap: 13px; padding: 0 17px; background: #fbfcff; border-bottom: 1px solid #e9eef3; color: #718094; font-size: 10px; font-weight: 700; }
-.window-dots { display: flex; gap: 5px; }
-.window-dots i { width: 6px; height: 6px; border-radius: 50%; background: #d3dbe4; }
-.window-dots i:first-child { background: #eebdbb; }
-.window-dots i:nth-child(2) { background: #f0dbac; }
-.window-dots i:nth-child(3) { background: #b8e2cf; }
 .window-live { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #449982; font-size: 9px; letter-spacing: .09em; }
 .window-live i, .source-live i { width: 5px; height: 5px; border-radius: 50%; background: #5bc9a8; box-shadow: 0 0 0 3px #5bc9a820; }
 .live-pulse { width: 5px; height: 5px; border-radius: 50%; background: #67cbb2; }
@@ -284,19 +279,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .editor-content [data-mention][data-state=pending], .editor-content [data-mention][data-state=noAccess], .editor-content [data-mention][data-state=deleted] { color: var(--muted); font-style: italic; }
 .editor-content [data-jul-editor-color=blue] { color: #355db8; }
 .editor-content [data-jul-editor-highlight=yellow] { background: #fff0b4; }
-.editor-content [data-jul-editor-plugin=chart], .editor-content [data-jul-editor-plugin=diagram], .editor-content [data-jul-editor-plugin=dataTable] { margin: 17px 0; padding: 17px; border: 1px solid #dfe7ed; border-radius: 9px; background: #fbfcff; overflow-x: auto; }
-.editor-content [data-jul-editor-plugin=chart-loading], .editor-content [data-jul-editor-plugin=dataTable-loading] { min-height: 280px; display: grid; place-items: center; color: #8493a5; font-size: 11px; }
-.editor-content [data-jul-editor-plugin=chart-empty] { min-height: 150px; display: grid; place-items: center; color: #8192a5; font-size: 12px; border: 1px dashed #cbd7e4; border-radius: 8px; }
-.editor-content [data-jul-editor-plugin=dataTable-editor] { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; padding-top: 12px; margin-top: 8px; border-top: 1px solid #e3eaf0; }
-.editor-content [data-jul-editor-plugin=dataTable-editor]::before { display: block; flex-basis: 100%; margin-bottom: 2px; color: #7a8eaa; font: 700 10px "DM Sans", sans-serif; letter-spacing: .08em; }
-.editor-content [data-jul-editor-plugin=dataTable-editor]::before { content: "DATA TABLE SOURCE"; }
-.editor-content [data-jul-editor-plugin=dataTable-editor] input { min-width: 0; padding: 7px 8px; border: 1px solid #cfdae6; border-radius: 6px; background: white; color: #465c75; font-size: 11px; }
-.editor-content [data-jul-editor-plugin=dataTable-editor] textarea, .editor-content [data-jul-editor-plugin=diagram] textarea { width: 100%; min-height: 70px; padding: 9px; resize: vertical; border: 1px solid #cfdae6; border-radius: 6px; background: white; color: #465c75; font: 11px/1.5 ui-monospace, monospace; }
-.editor-content [data-jul-editor-plugin=dataTable] table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.editor-content [data-jul-editor-plugin=dataTable] th, .editor-content [data-jul-editor-plugin=dataTable] td { padding: 7px 9px; border-bottom: 1px solid #e5ecf1; text-align: left; }
-.editor-content [data-jul-editor-plugin=dataTable] th { color: #435a75; background: #f3f6fa; }
-.editor-content [data-jul-editor-plugin=diagram-preview] svg { max-width: 100%; height: auto; }
-.editor-content [data-jul-editor-plugin$=error], .editor-content [data-jul-editor-plugin=missing-resolver] { padding: 10px; border-radius: 6px; background: #fff3f2; color: #ad5a58; font-size: 11px; }
 .slash-menu { position: fixed; z-index: 30; width: 250px; max-height: 290px; overflow-y: auto; padding: 7px; border: 1px solid #d8e3eb; border-radius: 10px; background: white; box-shadow: 0 14px 32px #1d365031; }
 .slash-menu-label { padding: 8px 9px; color: #9aa8b6; font-size: 9px; font-weight: 700; letter-spacing: .1em; }
 .slash-option { display: flex; align-items: center; gap: 10px; padding: 8px 9px; border-radius: 6px; color: #4e647b; font-size: 11px; cursor: pointer; }
@@ -398,7 +380,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .footer-bottom { gap: 10px; flex-wrap: wrap; padding-block: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 
 /* Not-found page (unknown site and docs URLs) */

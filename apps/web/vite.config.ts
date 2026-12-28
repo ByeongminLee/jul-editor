@@ -44,6 +44,7 @@ export default defineConfig({
       { find: /^@jul-editor\/plugins\/chart$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/chart/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/diagram$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/diagram/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/table$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/table/index.ts", import.meta.url)) },
+      { find: /^@jul-editor\/plugins\/(stream|themes|highlights)$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/$1/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/code$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/code/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/code-workspace$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/code-workspace/index.ts", import.meta.url)) },
       { find: /^@jul-editor\/plugins\/data$/, replacement: fileURLToPath(new URL("../../packages/plugins/src/data/index.ts", import.meta.url)) },

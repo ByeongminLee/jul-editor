@@ -1,5 +1,11 @@
 The diff plugin has two more views besides the block comparison. `InlineDiffView` shows a single document with insertions and deletions drawn in place. `SuggestionView` adds Accept and Reject buttons to every change. `useEditorSuggestions` goes one step further and draws the same review inside a live editor. All of it lives in `@jul-editor/plugins/diff` and stays DOM-free until a component renders.
 
+## Review a proposed edit
+
+Accept or reject a change to the release note. Undo a decision to review it again.
+
+<Demo example="suggestions" />
+
 ## Compare in one document
 
 `InlineDiffView` takes two `Doc` values and marks word-level insertions, deletions, and format changes. `DiffCompare` wraps both layouts with a toggle (`defaultLayout="block" | "inline"`), and `DiffStyles` injects the default CSS (`DIFF_CSS`) once.

@@ -21,8 +21,8 @@
 .playground-diff-actions button:hover, .playground-diff-view-toggle button[aria-pressed=true] { border-color: var(--accent, #f97316); color: var(--accent, #f97316); background: var(--accent-soft, #31231a); }
 .playground-diff-stats { margin: 14px 0; color: var(--muted, #a1a1aa); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .playground-diff-stats span { padding: 4px 7px; border: 1px solid var(--line, #34343a); border-radius: 4px; }
-.playground-diff-stats [data-kind=insert] { color: #55b88c; }
-.playground-diff-stats [data-kind=delete] { color: #dc7777; }
+.playground-diff-stats [data-kind=insert] { color: var(--positive); }
+.playground-diff-stats [data-kind=delete] { color: var(--critical); }
 .playground-diff-stats [data-kind=modify] { color: var(--accent, #f97316); }
 .playground-diff-empty { padding: 9px 11px; border: 1px solid var(--line, #34343a); border-radius: 6px; color: var(--muted, #a1a1aa); font-size: 11px; line-height: 1.5; }
 
@@ -38,8 +38,8 @@
 .playground-diff-line[data-diff-side=before][data-diff-status=modify], .playground-diff-line[data-diff-side=before][data-diff-status=delete] { background: color-mix(in srgb, #e94c4c 13%, var(--surface, #111114)); }
 .playground-diff-line[data-diff-side=after][data-diff-status=modify], .playground-diff-line[data-diff-side=after][data-diff-status=insert] { background: color-mix(in srgb, #32ad72 13%, var(--surface, #111114)); }
 .playground-diff-line[data-diff-status=move] { background: color-mix(in srgb, var(--accent, #f97316) 13%, var(--surface, #111114)); }
-.playground-diff-line[data-diff-side=before][data-diff-status=modify] > b, .playground-diff-line[data-diff-side=before][data-diff-status=delete] > b { color: #e97e7e; }
-.playground-diff-line[data-diff-side=after][data-diff-status=modify] > b, .playground-diff-line[data-diff-side=after][data-diff-status=insert] > b { color: #54b889; }
+.playground-diff-line[data-diff-side=before][data-diff-status=modify] > b, .playground-diff-line[data-diff-side=before][data-diff-status=delete] > b { color: var(--critical); }
+.playground-diff-line[data-diff-side=after][data-diff-status=modify] > b, .playground-diff-line[data-diff-side=after][data-diff-status=insert] > b { color: var(--positive); }
 
 .playground-diff-view { max-height: 660px; overflow: auto; padding: 9px; border: 1px solid var(--line, #34343a); border-radius: 7px; background: var(--surface, #111114); font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .playground-diff-view [data-jul-editor-diff-block] { padding: 7px 9px; margin: 3px 0; border-left: 2px solid transparent; overflow-wrap: anywhere; }

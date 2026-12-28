@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Code } from "../code-block.js";
 import { metricSpec, MetricView } from "./customization-canvas.js";
+import { TableTools } from "../workspace/table-tools.js";
 import { PlacedMenu } from "../workspace/menu-placement.js";
 import { useBubblePlacement } from "../workspace/bubble-placement.js";
 import "../../styles/docs-feature.css";
@@ -134,9 +135,10 @@ export function DocsFeatureCanvas({ example, locale }: { example: DocsFeatureExa
     <Editor value={doc} onChange={(next) => { setEdited(true); setDoc(next); }} locale={locale} labels={example === "state" ? { toolbarBold: ko ? "강조" : "Emphasize" } : undefined} renderers={example === "media" ? defaultRenderers : undefined} className="editor-instance" placeholder={example === "menus" ? (ko ? "블록을 추가하려면 /를 입력하세요…" : "Type / for a block") : (ko ? "여기에 입력하세요…" : "Type here…")}>
       {example === "extension-api" && <Editor.Plugin blocks={[metricSpec]} renderers={{ metric: MetricView }} />}
       {example === "tables" && <Editor.Toolbar className="docs-demo-toolbar docs-feature-toolbar" aria-label={ko ? "표 명령" : "Table commands"}>
-        <Editor.InsertTable rows={2} cols={2} /><Editor.AddRowAfter /><Editor.AddColumnAfter /><Editor.ToggleHeaderRow /><Editor.DeleteRow /><Editor.DeleteColumn /><Editor.Undo />
+        <Editor.InsertTable rows={2} cols={2} /><Editor.Undo />
         <TablePosition locale={locale} />
       </Editor.Toolbar>}
+      {example === "tables" && <TableTools />}
       {example === "state" && <Editor.Toolbar className="docs-demo-toolbar docs-feature-toolbar" aria-label={ko ? "서식" : "Formatting"}><Editor.Bold /><Editor.Undo /><Editor.Redo /></Editor.Toolbar>}
       {example === "extension-api" && <SchemaActions locale={locale} />}
       <Editor.Content className="editor-content docs-demo-content docs-feature-content" />

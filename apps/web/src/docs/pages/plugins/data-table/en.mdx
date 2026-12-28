@@ -29,3 +29,13 @@ const resolveData: ResolveData = async (source) => {
 ```
 
 For editable prose tables, see [Tables and media](/docs/core/tables-media). CSV/JSON helpers live in `@jul-editor/plugins/data` and do not require React.
+
+## Parse CSV without an editor
+
+```ts
+import { parseCSV } from "@jul-editor/plugins/data";
+
+const table = parseCSV("Page,Views\nDocs,420\nPlayground,315");
+console.log(table.columns); // ["Page", "Views"]
+console.log(table.rows[0]); // ["Docs", 420]
+```

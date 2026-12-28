@@ -1,5 +1,11 @@
 Comment threads anchor to a text range or a block. The anchor is a `comment` mark on the text itself, so it moves with edits and survives copy and undo. Threads live behind a `CommentAdapter` that you implement against your own API. The plugin never does network or storage on its own.
 
+## Comment on the release date
+
+Select a few words, choose **Add comment**, then post a thread. You can reply or resolve it below.
+
+<Demo example="comments" />
+
 ```tsx
 import { commentMark, createMemoryCommentAdapter, AddCommentButton, CommentsPanel,
   CommentStyles, EditorCommentsProvider } from "@jul-editor/plugins/comments";

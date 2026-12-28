@@ -1,21 +1,10 @@
 import { lazy, useEffect, useState } from "react";
-import { Editor, createCodeBlockRenderer, useEditor } from "@jul-editor/react";
+import { Editor, createCodeBlockRenderer } from "@jul-editor/react";
 import type { Doc } from "@jul-editor/core";
 const DiagramView = lazy(() => import("@jul-editor/plugins/diagram").then((m) => ({ default: m.DiagramView })));
 const DataTableView = lazy(() => import("@jul-editor/plugins/table").then((m) => ({ default: m.DataTableView })));
 const CodeView = lazy(() => import("@jul-editor/plugins/code").then((m) => ({ default: createCodeBlockRenderer({ languages: m.pluginCodeLanguages }) })));
-function HighlightSetup() {
-  const editor = useEditor();
-  useEffect(() => {
-    let active = true;
-    let cleanup: (() => void) | undefined;
-    if (editor) void import("@jul-editor/plugins/code").then(({ createLowlightHighlighter }) => {
-      if (active) cleanup = editor.registerHighlighter(createLowlightHighlighter());
-    });
-    return () => { active = false; cleanup?.(); };
-  }, [editor]);
-  return null;
-}
+const HighlightSetup = lazy(() => import("./highlight-setup.js"));
 type Example = "diagram" | "data-table" | "code-blocks";
 type Locale = "en" | "ko";
 
@@ -32,7 +21,7 @@ export function DocsPluginCanvas({ example, locale }: { example: Example; locale
   const [doc, setDoc] = useState<Doc>(() => exampleDoc(example, locale));
   const [edited, setEdited] = useState(false);
   useEffect(() => { if (!edited) setDoc(exampleDoc(example, locale)); }, [example, locale, edited]);
-  return <div className="docs-live docs-plugin-demo">
+  return <div className={`docs-live docs-plugin-demo${example === "code-blocks" ? " docs-highlight-demo" : ""}`}>
     <div className="docs-live-head"><strong>{locale === "ko" ? "블록을 선택해 직접 편집하세요" : "Select the block to edit it"}</strong></div>
     <Editor value={doc} onChange={(next) => { setEdited(true); setDoc(next); }} locale={locale} className="editor-instance">
       <Editor.Plugin renderers={example === "diagram" ? { diagram: DiagramView } : example === "data-table" ? { dataTable: DataTableView } : { codeBlock: CodeView }} />

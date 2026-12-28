@@ -1,5 +1,17 @@
 코어와 React 컨트롤에는 고정된 시각 테마나 아이콘 패키지가 없습니다. 쇼케이스 스타일은 이 사이트가 직접 작성한 CSS입니다. 컴포넌트에 Tailwind 클래스를 전달하거나 안정적인 `data-jul-editor-*` 훅에 앱 CSS를 쓰거나 두 방식을 함께 사용할 수 있습니다. 시각 플러그인은 바로 알아볼 수 있는 최소 스타일을 갖고 있으며 클래스 슬롯과 색상 속성으로 바꿀 수 있습니다.
 
+## 코드와 문서 비교 테마
+
+`JulThemeStyles`로 코드와 비교 화면의 색상을 바꿀 수 있습니다. `jul`, `jul-soft`, `jul-vivid`, `jul-colorblind` 중 하나를 선택하세요. 아래 예제에서 테마를 바꾸고 코드 색상을 확인하세요.
+
+<Demo example="code-blocks" />
+
+```tsx
+import { JulThemeStyles, julThemes } from "@jul-editor/plugins/themes";
+
+<JulThemeStyles theme={julThemes["jul-soft"]} scope=".my-editor" mode="dark" />
+```
+
 ## 앱 CSS로 테마 적용
 
 래퍼 클래스와 앱 변수를 사용하세요. 차트 플러그인은 `--chart-1`부터 `--chart-6`까지 읽으므로 다른 UI와 색상을 맞출 수 있습니다. 밝은·어두운 테마 모두에서 대비와 초점 표시를 유지하세요.

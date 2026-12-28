@@ -4,6 +4,10 @@
 
 New
 
+- `@jul-editor/plugins/highlights` colors code blocks without another package. `createJulHighlighter` reads JavaScript, TypeScript, JSX, HTML, CSS, JSON, Markdown, Python, SQL, YAML and shell code, and re-reads only the lines that changed.
+- `@jul-editor/plugins/themes` has color themes for code, each in light and dark. One is made for color-blind readers.
+- `@jul-editor/plugins/stream` shows Markdown while it is still arriving. `StreamingMarkdownView` keeps finished blocks still and completes an unfinished one.
+- Table rows can have a height, kept in JSON and HTML. `Editor.View` takes `orderedListStart`, and a `Highlighter` gets a `key` per code block and a `release` call.
 - Commands `setMark`, `unsetMark`, `setTextAlign` and `setLink` set or clear formatting on a selection, on selected cells, or for the next typed text. `editor.openSuggestion("/")` opens a menu from a button.
 - `Editor.View` takes `highlighter` and `labels`, and list and checkbox items are announced as such. `SharedRenderers` types one renderer map for the editor and the view.
 - `validateDoc` accepts any value and reports problems instead of throwing. `{ strict: true }` also reports unknown types and unsafe addresses.
@@ -13,6 +17,10 @@ New
 
 Fixed
 
+- Undo no longer splits an emoji, brings back a link address that a collaborator changed, or leaves a table with a row that is too wide. It stays fast in long text.
+- A mention that the reader may not see stays hidden when its block turns into code, and its name goes at once when access ends.
+- A comment can cover any number of blocks, and an edit that is over the size limit is handed back to the app instead of staying on one screen only.
+- Pasting cells over a table with merged cells keeps column widths and row heights, and splits only the merges in the way and adds the rows and columns it needs.
 - Text: undo of a change to a code block brings formatting back, a change of color can be undone when the mark was stored in an old shape, and a pasted plain text stays plain.
 - Collaboration: a block type change keeps its children and text, several edits in one block are sent as small edits, an emoji is not split, and a batch refused by the server is not lost silently.
 - Plain paste over selected cells fills them. A line such as `[INFO]: started` is kept as text.
@@ -26,6 +34,8 @@ Fixed
 
 Changed
 
+- Document comparison uses its own comparison code, so `fast-diff` is no longer installed.
+- Charts, callouts and the code workspace follow the light or dark color scheme of the page.
 - `useEditorState` runs again when its selector changes. Return a stable value, or pass `isEqual`, if an effect depends on it.
 - Mention names are cached per kind. Call `invalidateMentions()` when the signed-in user changes.
 - Built-in Korean copy uses one polite style. Chart, chip and code workspace defaults can be restyled without `!important`.

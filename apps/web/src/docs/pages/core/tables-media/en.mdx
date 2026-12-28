@@ -4,6 +4,8 @@ Document tables and external data tables serve different jobs. A document `table
 
 Use table toolbar atoms to add, move, merge, and split cells. `useTableState` tells your UI which cell and table are active. Your host stylesheet owns the grid and borders, including merged-cell layout.
 
+Drag the right edge of a cell to resize its column, or the bottom edge to resize its row. For an exact size, enter pixels in the table editing menu. The editor saves a column’s width in the `width` of a cell in that column and a row’s height in the row’s `height`. A column whose cells are all merged with their neighbors has no width of its own. Undo restores the previous size. JSON and HTML preserve explicit sizes. Markdown pipe tables keep the cell text but have no syntax for dimensions.
+
 <Demo example="tables" />
 
 ```tsx

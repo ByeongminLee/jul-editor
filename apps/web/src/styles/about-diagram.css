@@ -10,19 +10,18 @@
 /* SVG diagrams. Tokens follow the html-design skin, remapped to the site's two themes (html[data-theme]).
  * Every mask fill in the SVG is var(--dg-paper) or var(--dg-band), so it equals its ground exactly. */
 .ad-figure {
-  --dg-paper: #181a1c; --dg-band: #202326; --dg-focal-band: #3e2f25;
-  --dg-node: #2a2d31; --dg-focal-node: #4e3a2e;
-  --dg-ink: #f4f4f1; --dg-muted: #b3b8bd; --dg-soft: #8b9198;
-  --dg-rule: rgba(244, 244, 241, .28); --dg-hair: rgba(244, 244, 241, .14); --dg-dot: rgba(244, 244, 241, .12);
-  --dg-act: rgba(244, 244, 241, .08); --dg-accent: #f47721; --dg-accent-weak: rgba(244, 119, 33, .6);
+  --dg-paper: var(--surface); --dg-band: var(--surface-2); --dg-focal-band: var(--accent-soft);
+  --dg-node: color-mix(in srgb, var(--surface) 90%, var(--text)); --dg-focal-node: var(--accent-soft);
+  --dg-ink: var(--text); --dg-muted: var(--muted); --dg-soft: var(--muted);
+  --dg-rule: color-mix(in srgb, var(--text) 28%, transparent);
+  --dg-hair: color-mix(in srgb, var(--text) 14%, transparent);
+  --dg-dot: color-mix(in srgb, var(--text) 12%, transparent);
+  --dg-act: color-mix(in srgb, var(--text) 8%, transparent);
+  --dg-accent: var(--brand); --dg-accent-weak: color-mix(in srgb, var(--brand) 65%, transparent);
   margin: 26px 0 34px; padding: 0;
 }
 html[data-theme="light"] .ad-figure {
-  --dg-paper: #f5f5f5; --dg-band: #ececed; --dg-focal-band: #f5e8e0;
-  --dg-node: #ffffff; --dg-focal-node: #fef1e9;
-  --dg-ink: #2d3142; --dg-muted: #4f5d75; --dg-soft: #7a8399;
-  --dg-rule: rgba(45, 49, 66, .26); --dg-hair: rgba(45, 49, 66, .14); --dg-dot: rgba(45, 49, 66, .10);
-  --dg-act: rgba(45, 49, 66, .06); --dg-accent: #f47721; --dg-accent-weak: rgba(244, 119, 33, .7);
+  --dg-paper: var(--code-bg); --dg-node: var(--surface);
 }
 .ad-panel { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--dg-paper); }
 .ad-svg { display: block; width: 100%; height: auto; }

@@ -1,5 +1,11 @@
 댓글 스레드는 텍스트 범위 또는 블록에 고정됩니다. 앵커는 텍스트 자체에 붙는 `comment` 마크이므로 편집을 따라 움직이고 복사와 실행 취소에도 유지됩니다. 스레드는 호스트 API에 맞춰 구현하는 `CommentAdapter` 뒤에 있으며, 플러그인은 네트워크나 저장소를 직접 다루지 않습니다.
 
+## 배포 일정에 댓글 달기
+
+문장에서 단어 몇 개를 선택하고 **댓글 추가**를 눌러 의견을 남겨 보세요. 아래에서 답글을 쓰거나 대화를 해결할 수 있습니다.
+
+<Demo example="comments" />
+
 ```tsx
 import { commentMark, createMemoryCommentAdapter, AddCommentButton, CommentsPanel,
   CommentStyles, EditorCommentsProvider } from "@jul-editor/plugins/comments";

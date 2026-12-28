@@ -29,3 +29,13 @@ const resolveData: ResolveData = async (source) => {
 ```
 
 문서 안에서 직접 편집하는 표는 [표와 미디어](/docs/core/tables-media)를 보세요. CSV/JSON 도우미는 React가 필요 없는 `@jul-editor/plugins/data`에 있습니다.
+
+## 편집기 없이 CSV 읽기
+
+```ts
+import { parseCSV } from "@jul-editor/plugins/data";
+
+const table = parseCSV("Page,Views\nDocs,420\nPlayground,315");
+console.log(table.columns); // ["Page", "Views"]
+console.log(table.rows[0]); // ["Docs", 420]
+```

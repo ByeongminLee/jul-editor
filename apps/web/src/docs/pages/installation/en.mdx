@@ -1,4 +1,4 @@
-JulEditor ships as three npm packages: `@jul-editor/core`, `@jul-editor/react`, and `@jul-editor/plugins` (chart, diagram, table, code, code workspace, data, and diff). It supports React 18 and 19. Heavy renderers are optional peer dependencies, so you install only what you use.
+JulEditor ships as three npm packages: `@jul-editor/core`, `@jul-editor/react`, and `@jul-editor/plugins`. It supports React 18 and 19. Heavy renderers are optional peer dependencies, so you install only what you use.
 
 ## Install
 
@@ -8,7 +8,7 @@ pnpm add @jul-editor/core @jul-editor/react react react-dom
 pnpm add @jul-editor/plugins
 pnpm add recharts   # chart
 pnpm add mermaid    # diagram
-pnpm add lowlight   # code highlighting
+pnpm add lowlight   # lowlight adapter or Code Workspace
 ```
 
 npm and yarn work the same way (`npm install @jul-editor/core @jul-editor/react`). A plugin whose peer is missing falls back to a plain status message or unhighlighted code instead of throwing.
