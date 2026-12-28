@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 New
 
@@ -14,6 +14,14 @@ New
 - `withResolvedMentionLabels(doc)` prepares an export with the names on screen. `editor.registerPasteUrlInterceptor` handles pasted addresses for one editor. `canMergeCells` tells whether a selection can merge.
 - Collaboration: `onClose` on the WebSocket transport, and `applyPinned`, `settle` for a custom server. Comments: `commentAnchorOfSelection`, `withoutComments`.
 - Table of contents follows current mention names. `MentionMenu` reports `failedKinds`. The link popover can insert a link with its own text.
+- `Editor.SlashMenu` takes `startOfLine={false}` to open after a space inside a line too.
+- `EditorView` draws the same blocks as the editor (checked boxes, callouts, decisions, table cells) and takes `marks`, `inlines` and `mentionKinds`.
+- `attachmentBlock` is available from `@jul-editor/core`, without React.
+- Packages load from CommonJS (`require`) as well as ESM, so a NestJS server can use the model, ops and collaboration server.
+- Collaboration: an authority that runs on a server, exactly-once batches across restarts, reconnection, and a `setMark` op.
+- Read-only mode for the live editor, and comments from readers whose mark the server applies.
+- Tables: row numbers, cell colours, sticky header row and column, merged cells laid out as on export, copy as plain text and HTML.
+- New blocks for status, dates and other page elements; host-defined mention kinds with names resolved on open.
 
 Fixed
 
@@ -31,6 +39,10 @@ Fixed
 - Status and date chips open with the keyboard and change the right chip when two are adjacent.
 - Column widths leave room for the gap, and stacked columns on a narrow screen use the full width.
 - Unsafe addresses are dropped when exporting Markdown. Markdown with many brackets or marks no longer takes seconds to read.
+- Collaboration: turning a line of text into a block without content (a pasted video or file link) no longer loses both.
+- A status or date chip picked from the slash menu goes into the line, and into table cells, instead of a new paragraph.
+- Dropping below the last block moves the dragged block to the end of the document.
+- Undo works on the document on screen: an edit is taken back without touching what a collaborator wrote.
 
 Changed
 
@@ -41,33 +53,7 @@ Changed
 - Built-in Korean copy uses one polite style. Chart, chip and code workspace defaults can be restyled without `!important`.
 - Table resize handles are labelled with the column number.
 - The default chart grid color suits light and dark pages.
-
-## 0.3.0-alpha.4
-
-- Collaboration: turning a line of text into a block without content (a pasted video or file link) no longer loses both.
-
-## 0.3.0-alpha.3
-
-- `Editor.SlashMenu` takes `startOfLine={false}` to open after a space inside a line too.
-- A status or date chip picked from the slash menu goes into the line, and into table cells, instead of a new paragraph.
-
-## 0.3.0-alpha.2
-
-- `EditorView` draws the same blocks as the editor (checked boxes, callouts, decisions, table cells) and takes `marks`, `inlines` and `mentionKinds`.
 - The read-only renderer of a `decorated` block now gets `decoration: true` instead of `children`.
-- `attachmentBlock` is available from `@jul-editor/core`, without React.
-- Dropping below the last block moves the dragged block to the end of the document.
-
-## 0.3.0-alpha.1
-
-Not published to npm.
-
-- Packages load from CommonJS (`require`) as well as ESM, so a NestJS server can use the model, ops and collaboration server.
-- Collaboration: an authority that runs on a server, exactly-once batches across restarts, reconnection, and a `setMark` op.
-- Undo works on the document on screen: an edit is taken back without touching what a collaborator wrote.
-- Read-only mode for the live editor, and comments from readers whose mark the server applies.
-- Tables: row numbers, cell colours, sticky header row and column, merged cells laid out as on export, copy as plain text and HTML.
-- New blocks for status, dates and other page elements; host-defined mention kinds with names resolved on open.
 
 ## 0.2.0
 
