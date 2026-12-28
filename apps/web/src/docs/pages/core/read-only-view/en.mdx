@@ -68,6 +68,8 @@ A block spec with `decorated: true` (callout, toggle, decision) draws its body i
 
 Pass custom marks and inlines through `marks` and `inlines`. Pass the kinds list of `Editor.MentionMenu` as `mentionKinds` to show current mention names. Names resolve in the browser; server output shows a pending text, never the stored name. Wrap the view in `TocDocProvider` from `@jul-editor/plugins/toc` to fill a table of contents block.
 
+Pass the same `highlighter` as the editor to color code blocks, and `labels` to change the built-in text. To share one renderer map between the editor and the view, type it as `SharedRenderers`. Create the `blocks`, `marks`, and `highlighter` values outside the component so they stay the same between renders.
+
 <Note>
 
 Use the same CSS selectors for `.editor-content [data-jul-editor-block]` in edit and view modes. Optional visual plugins must be imported only for the block types a page displays.

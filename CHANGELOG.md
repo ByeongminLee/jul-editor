@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+New
+
+- Commands `setMark`, `unsetMark`, `setTextAlign` and `setLink` set or clear formatting on a selection, on selected cells, or for the next typed text. `editor.openSuggestion("/")` opens a menu from a button.
+- `Editor.View` takes `highlighter` and `labels`, and list and checkbox items are announced as such. `SharedRenderers` types one renderer map for the editor and the view.
+- `validateDoc` accepts any value and reports problems instead of throwing. `{ strict: true }` also reports unknown types and unsafe addresses.
+- `withResolvedMentionLabels(doc)` prepares an export with the names on screen. `editor.registerPasteUrlInterceptor` handles pasted addresses for one editor. `canMergeCells` tells whether a selection can merge.
+- Collaboration: `onClose` on the WebSocket transport, and `applyPinned`, `settle` for a custom server. Comments: `commentAnchorOfSelection`, `withoutComments`.
+- Table of contents follows current mention names. `MentionMenu` reports `failedKinds`. The link popover can insert a link with its own text.
+
+Fixed
+
+- Text: undo of a change to a code block brings formatting back, a change of color can be undone when the mark was stored in an old shape, and a pasted plain text stays plain.
+- Collaboration: a block type change keeps its children and text, several edits in one block are sent as small edits, an emoji is not split, and a batch refused by the server is not lost silently.
+- Plain paste over selected cells fills them. A line such as `[INFO]: started` is kept as text.
+- Tables: Tab in a table with merged cells adds a correct row, a merge button is on only when the merge works, and a column resize that became stale is dropped.
+- Menus: a result of an older query cannot be picked, and a failed search runs again.
+- Images can be resized with the keyboard, and embedded pictures show in the read-only view. Read-only media hides its editing controls.
+- The drag handle stays while its menu is open, and a click no longer counts as a move.
+- Status and date chips open with the keyboard and change the right chip when two are adjacent.
+- Column widths leave room for the gap, and stacked columns on a narrow screen use the full width.
+- Unsafe addresses are dropped when exporting Markdown. Markdown with many brackets or marks no longer takes seconds to read.
+
+Changed
+
+- `useEditorState` runs again when its selector changes. Return a stable value, or pass `isEqual`, if an effect depends on it.
+- Mention names are cached per kind. Call `invalidateMentions()` when the signed-in user changes.
+- Built-in Korean copy uses one polite style. Chart, chip and code workspace defaults can be restyled without `!important`.
+- Table resize handles are labelled with the column number.
+- The default chart grid color suits light and dark pages.
+
 ## 0.3.0-alpha.4
 
 - Collaboration: turning a line of text into a block without content (a pasted video or file link) no longer loses both.

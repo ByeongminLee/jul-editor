@@ -64,6 +64,8 @@ socket.onmessage = (e) => {
 };
 ```
 
+Use `onClose({ code, reason })` on the client transport to react to a close code from your server, such as a lost permission. `connect` rejects when the socket closes before it opens.
+
 `applied` must reach every socket, including the sender, because the sender uses it as the acknowledgement. Clients drop `snapshot` messages whose `to` is not theirs.
 
 ## What you get

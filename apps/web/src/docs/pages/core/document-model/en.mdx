@@ -29,4 +29,13 @@ function Article({ initialDoc }: { initialDoc: Doc }) {
 
 Compare a local draft with the server's update time before applying it. Pass the same custom block registry used by the editor when restoring custom content. Changing `locale` or labels while the editor remains mounted preserves its document and undo stack.
 
+## Check untrusted documents
+
+`validateDoc(input, registry)` accepts any value and returns a list of issues instead of throwing, so a server can check a request body before saving it. Pass `{ strict: true }` to also report block and inline types the registry does not know, and unsafe link or image addresses.
+
+```ts
+const issues = validateDoc(JSON.parse(body), registry, { strict: true });
+if (issues.length) return badRequest(issues.map((issue) => issue.kind));
+```
+
 Related: [Markdown and HTML](/docs/core/formats) for exchange formats, and [Read-only view](/docs/core/read-only-view) for showing a saved `Doc`.

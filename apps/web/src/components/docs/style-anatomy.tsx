@@ -24,7 +24,7 @@ const diagrams: Record<Kind, { en: string; ko: string; regions: Region[] }> = {
     { key: "legend", x: 270, y: 191, width: 174, height: 19, labelX: 601, labelY: 163 },
     { key: "controls", x: 215, y: 230, width: 320, height: 34, labelX: 601, labelY: 246 },
   ] },
-  workspace: { en: "Code Workspace", ko: "코드 워크스페이스", regions: [
+  workspace: { en: "Code Workspace", ko: "코드 작업 공간", regions: [
     { key: "container", x: 173, y: 26, width: 421, height: 258, labelX: 18, labelY: 36 },
     { key: "tree", x: 188, y: 59, width: 141, height: 210, labelX: 18, labelY: 173 },
     { key: "tabs", x: 334, y: 59, width: 244, height: 33, labelX: 601, labelY: 55 },

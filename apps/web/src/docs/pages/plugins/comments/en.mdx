@@ -60,6 +60,8 @@ send(removeCommentMarkOps(store, thread.id));
 
 `commentMarkOps` takes the server's own copy of the document. It places the mark where the quote is when the text under `ranges` still matches. If the text moved inside a single block and the quote appears once there, it marks that place. In every other case, including an edited sentence, a repeated quote, or any malformed anchor, it returns `null`, and the thread stays a quote-only thread. It never throws.
 
+`commentAnchorOfSelection(store, registry, selection)` builds the anchor when you have your own comment form, and `withoutComments(doc, registry)` returns a copy without comment marks for a public page or an export.
+
 The server must:
 
 - take the author of a new thread from its session. The author the client sends is data that the client controls, so ignore it.

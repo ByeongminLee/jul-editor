@@ -60,6 +60,8 @@ send(removeCommentMarkOps(store, thread.id));
 
 `commentMarkOps`는 서버가 가진 문서 사본을 받습니다. `ranges`의 글이 그대로면 그 자리에 마크를 넣고, 글이 한 블록 안에서 옮겨졌고 인용문이 그 블록에 한 번만 나오면 그 자리에 넣습니다. 그 밖의 경우, 고쳐진 문장, 여러 번 나오는 인용문, 잘못된 anchor는 모두 `null`을 돌려주고, 스레드는 인용문만 가진 스레드로 남습니다. 예외를 던지지 않습니다.
 
+댓글 입력창을 직접 만든다면 `commentAnchorOfSelection(store, registry, selection)`으로 anchor를 만드세요. `withoutComments(doc, registry)`는 댓글 마크를 뺀 사본을 돌려주므로 공개 페이지나 내보내기에 쓸 수 있어요.
+
 서버는 다음을 지켜야 합니다.
 
 - 새 스레드의 작성자는 서버의 세션에서 가져옵니다. 클라이언트가 보낸 작성자는 클라이언트가 바꿀 수 있으므로 무시하세요.

@@ -41,6 +41,18 @@ function AddDivider() {
 
 <Demo example="toolbar" />
 
+## 앱 컨트롤에서 서식 정하기
+
+`toggleMark`는 서식을 켜고 꺼요. 원하는 값이 정해진 컨트롤이라면 값을 정하거나 지우는 명령을 쓰세요. 선택한 글에 적용되고, 커서만 있으면 다음에 입력하는 글에 적용돼요.
+
+```ts
+editor.commands.setMark({ type: "textColor", attrs: { color: "#2563eb" } }); // 지금 색을 바꿔요
+editor.commands.unsetMark(["bold", "italic", "textColor"]);                  // 여러 서식을 한 번에 지워요
+editor.commands.setTextAlign("center");                                      // 글 블록이나 선택한 셀을 정렬해요
+editor.commands.setLink("https://example.com");                              // 커서가 놓인 링크를 고치거나 새로 넣어요
+editor.openSuggestion("/");                                                  // 기호를 입력하고 그 메뉴를 열어요
+```
+
 ## 슬래시 메뉴와 호버 카드 고르기
 
 `items`는 기본·플러그인 명령을 모은 뒤 실행됩니다. 목록을 걸러 내거나 새 배열로 바꾸세요. H1과 H2는 `type: "heading"`을 공유하므로 `id`로 구분합니다. 렌더 함수는 `items`, `activeIndex`, `getListboxProps`, `getOptionProps`를 제공합니다. 호버 미리보기에는 `onMouseEnter`를 쓰고, 선택 동작을 위해 반환된 옵션 속성은 유지하세요. 전체 코드와 실제 호버 카드는 [메뉴](/docs/core/menus)에 있습니다.
@@ -49,6 +61,6 @@ function AddDivider() {
 
 ## 다른 화면 교체하기
 
-`Editor.BubbleMenu`와 `Editor.DragHandle`은 렌더 함수를 제공하므로 선택 영역 위치나 블록 이동 동작은 유지하면서 마크업 전체를 바꿀 수 있습니다. `Editor.TagMenu`와 `Editor.MentionMenu`에는 앱의 검색 함수와 결과 UI를 넣으세요. 이미지·차트·표·코드 워크스페이스·사용자 블록은 타입 키에 렌더러를 등록합니다. 저장 문서는 [Editor.View](/docs/core/read-only-view)에서 같은 키를 사용합니다.
+`Editor.BubbleMenu`와 `Editor.DragHandle`은 렌더 함수를 제공하므로 선택 영역 위치나 블록 이동 동작은 유지하면서 마크업 전체를 바꿀 수 있습니다. `Editor.TagMenu`와 `Editor.MentionMenu`에는 앱의 검색 함수와 결과 UI를 넣으세요. 이미지·차트·표·코드 작업 공간·사용자 블록은 타입 키에 렌더러를 등록합니다. 저장 문서는 [Editor.View](/docs/core/read-only-view)에서 같은 키를 사용합니다.
 
 문구는 `Editor`의 `locale`과 `labels`로 바꾸고, 색상·간격·모서리·글꼴은 앱 CSS로 바꿉니다. 선택자와 테마 토큰은 [스타일·다국어](/docs/core/styling-i18n-performance)를 보세요.

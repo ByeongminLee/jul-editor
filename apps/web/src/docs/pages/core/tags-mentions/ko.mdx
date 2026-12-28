@@ -39,4 +39,8 @@ const tags: TagItem[] = [
 
 삽입된 멘션에는 `kind`, `id`, 삽입 당시의 `label`이 저장돼요. 비공개 대상이라면 삽입할 때 중립적인 라벨(예: 종류 이름)을 넣어서 실제 제목이 문서에 남지 않게 하세요. 칩을 그릴 때는 `renderChip`으로 현재 라벨, 권한 없음, 삭제됨 상태를 받아와요. `<MentionChip>`이 그 결과를 보여주고, 조회 중이거나 실패하면 저장된 라벨을 대신 보여줘요. Markdown, HTML, JSON에서는 종류를 `jul-editor:<kind>/<id>` 링크로 유지해요.
 
+이름은 멘션마다 한 번 조회해서 보관해요. 로그인한 사용자가 바뀌면 `invalidateMentions()`를 호출해서, 새 사용자가 볼 수 없는 이름을 다시 조회하게 하세요.
+
+내보내기에는 저장된 라벨이 쓰여요. 화면에 보이는 이름으로 내보내려면 `@jul-editor/core`의 `withResolvedMentionLabels(doc)`를 먼저 거치세요. 그 이름을 볼 수 있는 사람에게만 쓰세요.
+
 관련 문서: 태그·멘션 목록 꾸미기는 [메뉴](/docs/core/menus)를 보세요.
