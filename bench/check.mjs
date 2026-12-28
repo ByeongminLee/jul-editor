@@ -48,10 +48,19 @@ for (const f of readdirSync(suitesDir).filter((f) => f.endsWith(".mjs")).sort())
 
 async function main() {
   const filter = process.argv.slice(2);
-  const selected = filter.length ? registry.filter((b) => filter.includes(b.name)) : registry;
+  const selected = new Set(filter.length ? filter : registry.map((b) => b.name));
+  // A named budget uses that benchmark's median from this same run.
+  for (const name of selected) {
+    const entry = registry.find((b) => b.name === name);
+    if (!entry) throw new Error(`Unknown benchmark: ${name}`);
+    if (typeof entry.budgetMs === "string") selected.add(entry.budgetMs);
+  }
 
-  for (const { name, fn, budgetMs } of selected) {
-    await run(name, fn, budgetMs);
+  for (const { name, fn, budgetMs } of registry) {
+    if (!selected.has(name)) continue;
+    const budget = typeof budgetMs === "string" ? results.find((r) => r.name === budgetMs)?.medianMs : budgetMs;
+    if (budget === undefined) throw new Error(`Register baseline ${budgetMs} before ${name}`);
+    await run(name, fn, budget);
   }
 
   const nameWidth = Math.max(4, ...results.map((r) => r.name.length));
@@ -60,7 +69,7 @@ async function main() {
   for (const r of results) {
     if (!r.pass) failed = true;
     console.log(
-      `${r.name.padEnd(nameWidth)}  ${r.medianMs.toFixed(2).padStart(10)}  ${String(r.budgetMs).padStart(10)}  ${r.pass ? "PASS" : "FAIL"}`,
+      `${r.name.padEnd(nameWidth)}  ${r.medianMs.toFixed(2).padStart(10)}  ${r.budgetMs.toFixed(2).padStart(10)}  ${r.pass ? "PASS" : "FAIL"}`,
     );
   }
 

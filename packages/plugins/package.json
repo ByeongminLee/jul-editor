@@ -54,6 +54,21 @@
       "import": "./dist/code/index.js",
       "default": "./dist/code/index.js"
     },
+    "./highlights": {
+      "types": "./dist/highlights/index.d.ts",
+      "import": "./dist/highlights/index.js",
+      "default": "./dist/highlights/index.js"
+    },
+    "./themes": {
+      "types": "./dist/themes/index.d.ts",
+      "import": "./dist/themes/index.js",
+      "default": "./dist/themes/index.js"
+    },
+    "./stream": {
+      "types": "./dist/stream/index.d.ts",
+      "import": "./dist/stream/index.js",
+      "default": "./dist/stream/index.js"
+    },
     "./code-workspace": {
       "types": "./dist/code-workspace/index.d.ts",
       "import": "./dist/code-workspace/index.js",
@@ -143,9 +158,6 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run"
-  },
-  "dependencies": {
-    "fast-diff": "^1.3.0"
   },
   "peerDependencies": {
     "@jul-editor/core": "workspace:^",
