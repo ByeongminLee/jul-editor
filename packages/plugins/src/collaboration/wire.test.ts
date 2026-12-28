@@ -18,6 +18,7 @@ describe("diffStores / applyWireOps round trip (JSON safe)", () => {
     "move a child out of a deleted parent": [mk(p("a", "", [p("b", "keep")]), p("c")), mk(p("c"), p("b", "keep"))],
     "added parent that adopts a survivor": [mk(p("a"), p("b")), mk(p("a"), p("w", "", [p("b")]))],
     "props and type": [mk(p("a", "t")), mk({ id: "a", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "t" }] })],
+    "a line of text becomes a block without content": [mk(p("a", "https://example.com")), mk({ id: "a", type: "divider", props: {} })],
     "whole doc replaced": [mk(p("a", "1")), mk(p("x", "9"), p("y", "8"))],
   };
   for (const [name, [from, to]] of Object.entries(cases)) {

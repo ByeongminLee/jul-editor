@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0-alpha.4
+
+- Collaboration: turning a line of text into a block without content (a pasted video or file link) no longer loses both.
+
 ## 0.3.0-alpha.3
 
 - `Editor.SlashMenu` takes `startOfLine={false}` to open after a space inside a line too.

@@ -206,8 +206,10 @@ export function diffStores(prev: Store, next: Store): WireOp[] {
     const was = old.get(id);
     if (!was || rec === was) continue;
     if (rec.type !== was.type) {
+      // A block without content only takes over an empty one, so its text goes first.
+      if (rec.content === undefined && contentLength(was.content) > 0) ops.push({ type: "replaceContent", id, from: 0, to: TO_END, inlines: [] });
       ops.push({ type: "setType", id, blockType: rec.type, props: rec.props });
-      if (rec.content !== undefined || was.content !== undefined) {
+      if (rec.content !== undefined) {
         ops.push({ type: "replaceContent", id, from: 0, to: TO_END, inlines: [] });
         if (contentLength(rec.content) > 0) ops.push({ type: "replaceContent", id, from: 0, to: 0, inlines: rec.content! });
       }
