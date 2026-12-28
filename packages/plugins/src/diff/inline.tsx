@@ -1,4 +1,4 @@
-// Inline renderer for DiffView. Aligns the diff's fast-diff ops (computed over FLATTENED
+// Inline renderer for DiffView. Aligns the diff's character-diff ops (computed over FLATTENED
 // before/after text, mentions as U+FFFC -- see ./diff.ts's flattenInline) back onto each side's
 // actual marked Inline runs, so a modified block's <ins>/<del> renders marks the way the editor
 // would. Mark/run rendering itself comes from @jul-editor/react's public inline helpers.

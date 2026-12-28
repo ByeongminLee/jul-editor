@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import fastDiffLib from "fast-diff";
 import { describe, expect, it } from "vitest";
 import { coreRegistry } from "@jul-editor/core";
 import { createRegistry } from "@jul-editor/core";
@@ -63,6 +62,13 @@ describe("diffDocs: no-op", () => {
       expect(node.collapsed).toBe(true);
       expect(node.children).toEqual([]);
     }
+  });
+});
+
+it("reports replacement of a nested block with identical text and a new id", () => {
+  const group = (id: string) => doc([para("parent", "", { children: [para(id, "same text")] })]);
+  expect(diffDocs(group("old"), group("new"), r).stats).toEqual({
+    inserted: 1, deleted: 1, moved: 0, modified: 0, unchanged: 1,
   });
 });
 
@@ -177,7 +183,7 @@ describe("diffDocs: modify", () => {
     const tree = diffDocs(before, after, r);
     const node = tree.root[0]!;
     expect(node.status).toBe("modify");
-    expect(node.inline).toEqual(fastDiffLib("hello world", "hello there"));
+    expect(node.inline).toEqual([[0, "hello "], [-1, "wo"], [1, "the"], [0, "r"], [-1, "ld"], [1, "e"]]);
     expect(tree.stats.modified).toBe(1);
   });
 
@@ -243,7 +249,7 @@ describe("diffDocs: modify", () => {
     const row = tree.root[0]!.children[0]!;
     const cellNode = row.children[0]!;
     expect(cellNode.status).toBe("modify");
-    expect(cellNode.inline).toEqual(fastDiffLib("old", "new"));
+    expect(cellNode.inline).toEqual([[-1, "old"], [1, "new"]]);
   });
 
   it("default-prop equivalence: explicit default vs omitted => same", () => {
@@ -266,7 +272,7 @@ describe("diffDocs: move", () => {
       ["c", "modify"],
     ]);
     expect(tree.root[0]!.from).toEqual({ parentId: null, index: 1 });
-    expect(tree.root[2]!.inline).toEqual(fastDiffLib("old", "new"));
+    expect(tree.root[2]!.inline).toEqual([[-1, "old"], [1, "new"]]);
     expect(tree.stats).toEqual({ inserted: 0, deleted: 0, modified: 1, moved: 1, unchanged: 1 });
   });
 
