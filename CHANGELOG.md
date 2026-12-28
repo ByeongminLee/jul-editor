@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-alpha.1
+
+Not published to npm.
+
+- Packages load from CommonJS (`require`) as well as ESM, so a NestJS server can use the model, ops and collaboration server.
+- Collaboration: an authority that runs on a server, exactly-once batches across restarts, reconnection, and a `setMark` op.
+- Undo works on the document on screen: an edit is taken back without touching what a collaborator wrote.
+- Read-only mode for the live editor, and comments from readers whose mark the server applies.
+- Tables: row numbers, cell colours, sticky header row and column, merged cells laid out as on export, copy as plain text and HTML.
+- New blocks for status, dates and other page elements; host-defined mention kinds with names resolved on open.
+
 ## 0.2.0
 
 - Improve structural editing, history, selections, keyboard controls, and editor menus.

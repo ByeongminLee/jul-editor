@@ -46,6 +46,22 @@ describe("editor.applyRemote / getRegistry", () => {
     expect(textOf(e)).toBe("hello");
   });
 
+  it("undoing typing in front of a remote deletion leaves exactly that deletion", () => {
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    const e = createEditor({
+      element,
+      registry: coreRegistry,
+      defaultValue: { version: 1, blocks: [{ id: "a", type: "paragraph", props: {}, content: [{ type: "text", text: "keep DELETE rest of text" }] }] },
+    });
+    e.update((tx) => tx.insertText({ blockId: "a", offset: 0 }, "12345 "));
+    e.applyRemote([{ type: "replaceContent", id: "a", from: 11, to: 18, inlines: [] }]); // "DELETE " as seen on screen
+    e.commands.undo();
+    expect(textOf(e)).toBe("keep rest of text");
+    e.commands.redo();
+    expect(textOf(e)).toBe("12345 keep rest of text");
+  });
+
   it("keeps a remote edit when a later local edit is undone", () => {
     const e = make();
     e.update((tx) => tx.insertText({ blockId: "a", offset: 5 }, "!"));

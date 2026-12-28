@@ -5,4 +5,5 @@ export * from "./edits.js";
 export * from "./table.js";
 export * from "./transaction.js";
 export * from "./history.js";
+export type { Step } from "./rebase.js";
 export * from "./emitter.js";

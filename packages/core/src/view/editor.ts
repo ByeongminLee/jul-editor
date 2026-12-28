@@ -96,8 +96,8 @@ export interface Editor {
   getRegistry(): Registry;
   /** Applies ops that originated elsewhere (a collaborator, a server push) as
    * a SYSTEM commit: never pushed to undo history (a local undo must not
-   * revert someone else's edit), history snapshots are rebased so the remote
-   * edit also survives a later undo/redo (store/history.ts `rebase`), and
+   * revert someone else's edit), noted in history so that a later undo/redo
+   * works around the remote edit (store/history.ts `rebase`), and
    * `on("change")` listeners get `{ remote: true }` as a second argument so
    * a sync layer can tell it apart from a local edit. `opts.mapSelection`
    * lets the caller transform the local selection over the ops (e.g. shift
@@ -309,7 +309,7 @@ function mergeInfo(result: TransactionResult, typingIntent: boolean, callerMerge
 
 export function createEditor(options: CreateEditorOptions): Editor {
   const { element, registry, renderVoid } = options;
-  const history = createHistory();
+  const history = createHistory(undefined, registry);
   // defaultValue is untrusted input (server-stored JSON, another
   // client's doc, a caller-constructed literal) just like setDoc's `doc`
   // below -- fromDoc itself only trusts its caller (see store/store.ts's own
@@ -340,7 +340,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
     // goes through (it changes no ops, so it is not refused here).
     if (readOnly && result.changedIds.size > 0) return { state: before, changedIds: new Set<string>(), inverseOps: [] };
     state = result.state;
-    if (result.changedIds.size > 0) history.push({ before, after: result.state, changedIds: result.changedIds }, mergeInfo(result, typingIntent, opts?.mergeable));
+    if (result.changedIds.size > 0) history.push({ before, after: result.state, changedIds: result.changedIds, inverseOps: result.inverseOps }, mergeInfo(result, typingIntent, opts?.mergeable));
     return result;
   }
 
@@ -412,7 +412,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
   const commands: Editor["commands"] = {
     undo() {
       if (readOnly) return;
-      const entry = history.undo();
+      const entry = history.undo(state.store);
       if (!entry) return;
       state = entry.state;
       view.setState(entry.state, entry.changedIds);
@@ -423,7 +423,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
     },
     redo() {
       if (readOnly) return;
-      const entry = history.redo();
+      const entry = history.redo(state.store);
       if (!entry) return;
       state = entry.state;
       view.setState(entry.state, entry.changedIds);
@@ -801,24 +801,14 @@ export function createEditor(options: CreateEditorOptions): Editor {
       const before = state;
       let store: Store = before.store;
       const changedIds = new Set<string>();
-      // Undo snapshots can still hold a block the display no longer has (I
-      // deleted it), so an op that changes nothing on screen still has to reach
-      // them: otherwise undoing my delete drops the text a collaborator typed
-      // into the block, or restores a child they had moved out of it. The one
-      // exception is a removal of a block that is already gone: when two people
-      // delete the same block, either one's undo must still bring it back. Such
-      // a snapshot then still holds the block when a later remote op puts it
-      // back, so replaying that insert keeps the copy it has (inserting would
-      // list the block twice).
-      const replay = (s: Store, op: Op): Store => (op.type === "insertBlock" && s.records.has(op.block.id) ? s : applyOp(s, op, registry).store);
-      const logged: Op[] = [];
-      for (const op of ops) {
-        const r = applyOp(store, op, registry);
+      const steps = ops.map((op) => {
+        const from = store;
+        const r = applyOp(from, op, registry);
         store = r.store;
         for (const id of r.changedIds) changedIds.add(id);
-        if (r.changedIds.size > 0 || op.type !== "removeBlock") logged.push(op);
-      }
-      if (logged.length > 0) history.rebase((s) => logged.reduce(replay, s), changedIds);
+        return { op, before: from, after: store };
+      });
+      history.rebase(steps);
       if (changedIds.size === 0) return { changedIds };
       const selection = opts?.mapSelection ? opts.mapSelection(before.selection) : before.selection;
       state = { store, selection };

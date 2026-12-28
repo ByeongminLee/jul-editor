@@ -114,8 +114,8 @@ does not.
    transform both and are applied with `editor.applyRemote` (core): never an undo entry,
    caret mapped, DOM selection untouched unless focused.
 4. **Late joiners** send `sync-request`; the authority answers with a snapshot (doc + version).
-5. **Undo/redo** stay local: history snapshots are lazily rebased with the remote ops
-   (`history.rebase`), so undoing my edit does not revert a collaborator's. This includes remote ops that
+5. **Undo/redo** stay local: an undo that meets remote edits takes my edit back out of the
+   current document (a three-way merge, core `store/rebase.ts`), so it does not revert a collaborator's. This includes remote ops that
    change nothing on my screen, such as typing in a block I just deleted: undoing the delete shows that text.
    If two people delete the same block, either one's undo brings it back, once.
 
@@ -138,8 +138,11 @@ does not.
   among synced peers, heartbeat expiry after ~3.5 heartbeats, no persistence once all tabs close.
   A hand-off while a batch is in flight resends it; delivery is assumed reliable and ordered.
   For production use a server authority.
-- **Undo across remote edits to the same text region** restores a snapshot rebased with
-  clamped offsets: nothing is lost, but the remote text can land a few characters off.
+- **Undo where a collaborator edited the same text**: their text stays, what I deleted comes back,
+  what they deleted stays deleted. When the characters around an edit are gone too, its exact place
+  is a guess: text typed at the seam of two merged blocks may end up in either one, text that comes
+  back may miss a mark they set across the gap, and a block I split off can stay behind empty if
+  they removed the block it came from.
 - A collaborator's text typed *inside* a range you delete survives (insert beats delete); a
   concurrent move/props/type change on the same block resolves last-write-wins by sequence order.
 - Block/cell selections are not shared, only text carets and ranges.
