@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor as CoreEditor } from "@jul-editor/core";
 import type { UploadState } from "@jul-editor/core";
 import type { VoidRendererProps } from "../context.js";
+import { AttachmentView } from "./attachment-view.js";
+import { EmbedView } from "./embed-view.js";
 import { ImageView } from "./image-view.js";
 
 afterEach(cleanup);
@@ -149,4 +151,45 @@ describe("ImageView (default image renderer)", () => {
     expect(updateProps).toHaveBeenCalledTimes(1);
     expect(updateProps).toHaveBeenCalledWith({ width: expect.any(Number) });
   });
+});
+
+it("resizes with arrows and discards cancelled previews", () => {
+  const props = baseProps({ selected: true }, mockEditor().editor);
+  props.block.props.width = 160;
+  const { container } = render(<ImageView {...props} />);
+  const [left, right] = container.querySelectorAll("button");
+  fireEvent.keyDown(left!, { key: "ArrowLeft" });
+  expect(props.updateProps).toHaveBeenCalledWith({ width: 168 });
+  fireEvent.keyDown(right!, { key: "ArrowLeft", shiftKey: true });
+  expect(props.updateProps).toHaveBeenCalledWith({ width: 128 });
+  fireEvent.pointerDown(right!, { clientX: 0 });
+  fireEvent.pointerMove(right!, { clientX: 40 });
+  expect(screen.getByRole("img").getAttribute("width")).toBe("200");
+  fireEvent.pointerCancel(right!);
+  expect(screen.getByRole("img").getAttribute("width")).toBe("160");
+  fireEvent.pointerUp(right!);
+  expect(props.updateProps).toHaveBeenCalledTimes(2);
+});
+
+it("hides selected media controls and upload retries in read-only mode", () => {
+  const props = baseProps({ selected: true }, mockEditor({ status: "error", message: "failed" }).editor);
+  const tree = (readOnly: boolean) => <>
+    <ImageView {...props} readOnly={readOnly} />
+    <AttachmentView {...props} readOnly={readOnly} block={{ id: "file", type: "attachment", props: {} }} />
+    <EmbedView {...props} readOnly={readOnly} block={{ id: "video", type: "embed", props: { url: "https://example.com" } }} />
+  </>;
+  const view = render(tree(false));
+  expect(screen.getAllByRole("textbox")).toHaveLength(5);
+  view.rerender(tree(true));
+  expect(view.container.querySelector("button,input")).toBeNull();
+  view.rerender(tree(false));
+  expect(screen.getAllByRole("textbox")).toHaveLength(5);
+  expect(screen.getAllByRole("button", { name: /retry/i })).toHaveLength(2);
+});
+
+it("shows an embedded picture in the read-only view and drops an svg one", () => {
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  const img = (value: string) => render(<ImageView block={{ id: "i", type: "image", props: { src: value } }} editor={null as never} selected={false} readOnly updateProps={() => {}} />).container.querySelector("img")!;
+  expect(img(src).getAttribute("src")).toBe(src);
+  expect(img("data:image/svg+xml;base64,PHN2Zy8+").getAttribute("src")).toBeNull();
 });

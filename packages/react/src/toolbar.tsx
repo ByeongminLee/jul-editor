@@ -25,6 +25,12 @@ const toolbarItemAttrs = { [TOOLBAR_ITEM_ATTR]: "" };
 const toolbarItems = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>(`button, [${TOOLBAR_ITEM_ATTR}]`)).filter((item) => { const panel = item.closest("form, [role=dialog], [role=menu], [role=listbox]"); return !panel || !container.contains(panel); });
 const enabledToolbarItems = (container: HTMLElement) => toolbarItems(container).filter((item) => !item.matches(":disabled, [aria-disabled='true']"));
 
+function syncTabStop(root: HTMLElement): void {
+  const enabled = enabledToolbarItems(root);
+  const current = enabled.find(item => item.getAttribute("tabindex") === "0") ?? enabled[0];
+  for (const item of toolbarItems(root)) item.tabIndex = item === current ? 0 : -1;
+}
+
 export interface ToolbarButtonProps extends Omit<ComponentPropsWithoutRef<"button">, "type"> {
   asChild?: boolean;
 }
@@ -273,21 +279,15 @@ export const EditorToolbar = /* @__PURE__ */ forwardRef<HTMLDivElement, EditorTo
     };
     el.addEventListener("pointerdown", preventDisabledFocus, true);
     el.addEventListener("mousedown", preventDisabledFocus, true);
-    return () => { el.removeEventListener("pointerdown", preventDisabledFocus, true); el.removeEventListener("mousedown", preventDisabledFocus, true); };
-  }, []);
-
-  useEffect(() => {
-    const el = localRef.current;
-    if (!el) return;
-    const items = toolbarItems(el);
-    const enabled = enabledToolbarItems(el);
-    // Runs after every render, so it must not undo onToolbarKeyDown's
-    // choice: keep whichever item already holds tabindex=0 and only
-    // initialise new items (or fall back to the first when the current
-    // tab stop was removed).
-    const current = enabled.find((item) => item.getAttribute("tabindex") === "0") ?? enabled[0];
-    for (const item of items) item.setAttribute("tabindex", item === current ? "0" : "-1");
-  });
+    syncTabStop(el);
+    const observer = new MutationObserver(() => syncTabStop(el));
+    observer.observe(el, { subtree: true, childList: true, attributeFilter: ["disabled", "aria-disabled"] });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("pointerdown", preventDisabledFocus, true);
+      el.removeEventListener("mousedown", preventDisabledFocus, true);
+    };
+  }, [readOnly]);
 
   function onToolbarKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
     onKeyDown?.(e);

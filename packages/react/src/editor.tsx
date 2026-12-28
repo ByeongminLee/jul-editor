@@ -134,7 +134,9 @@ export interface EditorProps {
 }
 
 export function Editor(props: EditorProps): ReactNode {
-  const { defaultValue, value, onChange, blocks, inlines, marks, renderers, editor: externalEditor, onUpload, placeholder, locale, labels, readOnly = false, className, children } = props;
+  const { defaultValue, value, onChange, blocks, inlines, marks, renderers, editor: externalEditor, onUpload, placeholder, locale, labels, readOnly: readOnlyProp, className, children } = props;
+  // Without the prop, an editor made by the host keeps its own mode.
+  const readOnly = readOnlyProp ?? externalEditor?.isReadOnly() ?? false;
 
   const pluginsRef = useRef<EditorPluginProps[] | null>(null);
   if (!pluginsRef.current) pluginsRef.current = Children.toArray(children).flatMap((child) => isValidElement<EditorPluginProps>(child) && child.type === EditorPlugin ? [child.props] : []);
@@ -261,21 +263,7 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
     const element = containerRef.current;
     if (!element) return;
 
-    if (ctx.externalEditor) {
-      // The core instance already owns its root; keep per-editor UI bound to
-      // that element while the caller keeps it mounted outside this div.
-      ctx.rootRef.current = ctx.externalEditor.getRoot();
-      ctx.store.attach(ctx.externalEditor);
-      const unuse = ctx.plugins.map((plugin) => ctx.externalEditor!.use(plugin));
-      return () => {
-        for (const off of unuse) off();
-        ctx.store.detach();
-        ctx.rootRef.current = null;
-      };
-    }
-
-    ctx.rootRef.current = element;
-    const editor = createEditor({
+    const editor = ctx.externalEditor ?? createEditor({
       element,
       registry: ctx.registry,
       defaultValue: ctx.initialDocRef.current,
@@ -290,9 +278,10 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
       placeholder: ctx.placeholderRef.current,
       readOnly: ctx.readOnlyRef.current,
     });
+    ctx.rootRef.current = editor.getRoot();
     const unuse = ctx.plugins.map((plugin) => editor.use(plugin));
     editorRef.current = editor;
-    ctx.lastEmittedDocRef.current = ctx.initialDocRef.current;
+    ctx.lastEmittedDocRef.current = ctx.externalEditor ? editor.getDoc() : ctx.initialDocRef.current;
     ctx.store.attach(editor);
     // Selection-only commits keep the same store object: they update
     // hook subscribers but are not document changes, so they skip getDoc()
@@ -327,7 +316,7 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
       off();
       offMarks();
       for (const unusePlugin of unuse) unusePlugin();
-      editor.destroy();
+      if (!ctx.externalEditor) editor.destroy();
       ctx.store.detach();
       editorRef.current = null;
       ctx.rootRef.current = null;
@@ -341,7 +330,7 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
   const readOnly = useContext(ReadOnlyContext);
   useEffect(() => {
     editorRef.current?.setReadOnly(readOnly);
-  }, [readOnly]);
+  }, [ctx, readOnly]);
 
   // Controlled reset: re-checked every render (cheap ref reads) rather
   // than through a dependency array, since `value` itself isn't a prop of

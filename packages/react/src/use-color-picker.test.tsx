@@ -123,3 +123,29 @@ describe("useColorPicker", () => {
     expect(testPicker().recent).toEqual(["red", "blue"]);
   });
 });
+
+it("replaces caret color and clears only highlight before typing", () => {
+  render(<Editor defaultValue={doc()}><Editor.Content /><Probe /></Editor>);
+  selectAll();
+  act(() => testPicker().setTextColor("red"));
+  const at = { blockId: "p1", offset: 1 };
+  act(() => testEditor().update(tx => tx.setSelection({ type: "text", anchor: at, focus: at })));
+  expect(testPicker().current.textColor).toBe("red");
+  act(() => testPicker().setHighlight("yellow"));
+  act(() => testPicker().setTextColor("blue"));
+  act(() => testPicker().setHighlight(null));
+  expect(testPicker().current).toEqual({ textColor: "blue", highlight: null });
+  act(() => { testEditor().getRoot().dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "한", bubbles: true, cancelable: true })); });
+  expect(testEditor().getDoc().blocks[0]!.content![1]).toEqual({ type: "text", text: "한", marks: [{ type: "textColor", attrs: { color: "blue" } }] });
+});
+
+it("colors a cell selection", () => {
+  const saved: Doc = { version: 1, blocks: [{ id: "t", type: "table", props: {}, children: [
+    { id: "r", type: "tableRow", props: {}, children: ["a", "b"].map(id => ({ id, type: "tableCell", props: {}, content: [{ type: "text", text: id }] })) },
+  ] }] };
+  render(<Editor defaultValue={saved}><Editor.Content /><Probe /></Editor>);
+  act(() => testEditor().update(tx => tx.setSelection({ type: "cells", tableId: "t", anchor: [0, 0], focus: [0, 1] })));
+  act(() => testPicker().setHighlight("yellow"));
+  expect(testPicker().current.highlight).toBe("yellow");
+  expect(JSON.stringify(testEditor().getDoc()).match(/yellow/g)).toHaveLength(2);
+});

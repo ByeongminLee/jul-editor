@@ -119,7 +119,7 @@ function renderMarkedText(text: string, marks: Mark[], keyPrefix: string): React
   return node;
 }
 
-function renderRun(r: Run, key: string): ReactNode {
+function renderRun(r: InlineChar, key: string): ReactNode {
   let inner: ReactNode;
   if (r.mention) {
     inner = <MentionRun kind={r.mention.attrs.kind} id={r.mention.attrs.id} label={r.mention.attrs.label} />;
@@ -145,5 +145,9 @@ export function renderInlineChars(chars: InlineChar[], key: string): ReactNode {
 
 /** Renders inline content with marks, mentions and generic inlines as plain React elements. */
 export function renderPlainContent(content: Inline[] | undefined, registry: Registry): ReactNode {
-  return <Fragment key="plain">{renderInlineChars(toInlineChars(content, registry), "plain")}</Fragment>;
+  return normalizeInline(content, registry).map((inline, i) => {
+    const key = `plain-${i}`;
+    if (isText(inline)) return renderRun({ text: inline.text, marks: inline.marks ?? [] }, key);
+    return renderRun(inline.type === "mention" ? { marks: [], mention: inline as MentionInline } : { marks: [], generic: inline }, key);
+  });
 }

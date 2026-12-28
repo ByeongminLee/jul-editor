@@ -5,7 +5,7 @@
 // scroll container moves the handles with it.
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
 import { useContext, useEffect, useReducer, useState } from "react";
-import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, columnWidths, singleColumnCells, tableGrid } from "@jul-editor/core";
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, cellGridPosition, columnWidths, singleColumnCells, tableGrid } from "@jul-editor/core";
 import { LabelsContext, useEditorContext } from "../context.js";
 import { useCommands, useEditor, useEditorState, useReadOnly } from "../hooks.js";
 import { handleClick } from "../toolbar.js";
@@ -20,6 +20,7 @@ interface Column {
 }
 
 interface Drag {
+  tableId: string;
   col: number;
   cellId: string;
   startX: number;
@@ -76,6 +77,10 @@ export function TableColumnResizer() {
     };
   }, []);
 
+  useEffect(() => {
+    if (readOnly || drag?.tableId !== tableId) setDrag(null);
+  }, [readOnly, tableId, drag?.tableId]);
+
   if (!editor || readOnly || !tableId) return null;
   const table = editor.getBlockRect(tableId);
   if (!table) return null;
@@ -90,7 +95,7 @@ export function TableColumnResizer() {
     e.preventDefault(); // keep the text selection where it is
     e.currentTarget.focus({ preventScroll: true }); // the handle takes focus, so arrow keys work right after a click
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ col: c.col, cellId: c.cellId, startX: e.clientX, startWidth: c.width, x: e.clientX });
+    setDrag({ tableId, col: c.col, cellId: c.cellId, startX: e.clientX, startWidth: c.width, x: e.clientX });
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (drag) setDrag({ ...drag, x: e.clientX });
@@ -99,6 +104,8 @@ export function TableColumnResizer() {
     if (!drag) return;
     const next = clampWidth(drag.startWidth + (e.clientX - drag.startX));
     setDrag(null);
+    const pos = cellGridPosition(editor.getState().store, ctx.registry, drag.cellId);
+    if (drag.tableId !== tableId || pos?.tableId !== tableId || pos.col !== drag.col || pos.colspan !== 1) return;
     if (next !== drag.startWidth) commit(drag.col, next);
     e.currentTarget.focus({ preventScroll: true });
   };
@@ -129,7 +136,7 @@ export function TableColumnResizer() {
           key={c.col}
           role="separator"
           aria-orientation="vertical"
-          aria-label={labels.tableResizeColumn}
+          aria-label={`${labels.tableResizeColumn} ${c.col + 1}`}
           aria-valuemin={COLUMN_WIDTH_MIN}
           aria-valuemax={COLUMN_WIDTH_MAX}
           aria-valuenow={drag && drag.col === c.col ? clampWidth(drag.startWidth + (drag.x - drag.startX)) : c.width}
@@ -157,7 +164,7 @@ export function ResetColumnWidths() {
   const label = useContext(LabelsContext).tableResetColumnWidths;
   if (readOnly) return null;
   return (
-    <button type="button" disabled={!inTable} onMouseDown={(e) => e.preventDefault()} onClick={handleClick(editor, () => commands.resetColumnWidths())}>
+    <button type="button" disabled={!inTable} aria-label={label} onMouseDown={(e) => e.preventDefault()} onClick={handleClick(editor, () => commands.resetColumnWidths())}>
       {label}
     </button>
   );

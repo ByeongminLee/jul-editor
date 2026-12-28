@@ -32,6 +32,7 @@ export function createKindSearch(): KindSearch {
       ).then((settled) => {
         // Only the latest request may update the failure list; a stale one resolves to nothing.
         if (controller.signal.aborted || inflight?.promise !== promise) return [];
+        inflight = null;
         search.failed = settled.filter((s) => !s.ok).map((s) => s.kind.id);
         return settled.flatMap((s) => s.results.map((r) => ({ id: r.id, label: r.label, kind: s.kind.id })));
       });

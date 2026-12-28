@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineBlock, defineMark, invalidateMentions, registerMentionResolver, type Block, type Doc } from "@jul-editor/core";
 import { Editor, type ViewRendererProps } from "./";
 
@@ -161,4 +161,98 @@ describe("Editor.View", () => {
     registerMentionResolver("late", undefined);
     expect(text).toBe("Resolved");
   });
+});
+
+it("copies resolved table cells as TSV and leaves partial text native", async () => {
+  const saved = doc([{ id: "t", type: "table", props: {}, children: [
+    { id: "r", type: "tableRow", props: {}, children: ["a", "b", "c"].map(id => ({
+      id, type: "tableCell", props: {}, content: [{ type: "text", text: "ABCDE" }, { type: "mention", attrs: { kind: "copy", id, label: "April" } }],
+    })) },
+  ] }]);
+  const view = render(<Editor.View doc={saved} mentionKinds={[{ id: "copy", renderChip: ({ id }) =>
+    id === "a" ? { status: "ok", label: "May" } : { status: id === "b" ? "noAccess" : "deleted" } }]} />);
+  await view.findByText("May");
+  const table = view.getByRole("table");
+  const text = view.getAllByText("ABCDE")[0]!.firstChild!;
+  const data: Record<string, string> = {};
+  const copy = () => fireEvent.copy(text.parentElement!, { clipboardData: { setData: (k: string, v: string) => { data[k] = v; } } });
+  window.getSelection()!.setBaseAndExtent(text, 1, text, 3);
+  expect(copy()).toBe(true);
+  window.getSelection()!.selectAllChildren(text.parentElement!.closest("th")!);
+  expect(copy()).toBe(false);
+  expect(data["text/plain"]).toBe("ABCDE@May");
+  window.getSelection()!.selectAllChildren(table);
+  expect(copy()).toBe(false);
+  expect(data["text/plain"]).toBe("ABCDE@May\tABCDE@No access\tABCDE@Deleted");
+  expect(data["text/html"]).toContain("May");
+  expect(data["text/html"]).not.toContain("April");
+  registerMentionResolver("copy", undefined);
+});
+
+it("groups nested lists, restarts numbers and exposes checkbox state", () => {
+  const item = (id: string, type = "orderedListItem", checked = false): Block => ({ id, type, props: { checked }, content: [{ type: "text", text: id }] });
+  const saved = doc([{ ...item("one"), children: [item("nested", "bulletListItem")] }, item("two"),
+    item("done", "todoListItem", true), item("pending", "todoListItem"), item("again")]);
+  const view = render(<Editor.View doc={saved} />);
+  expect(view.getAllByRole("list")).toHaveLength(4);
+  expect(view.getAllByRole("listitem")).toHaveLength(6);
+  expect(view.getAllByRole("checkbox").map(el => el.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  expect(view.container.querySelector('[data-id="again"][data-jul-editor-index="1"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-jul-editor-view] > [data-id="one"] > [data-jul-editor-content]')).toBeTruthy();
+});
+
+it("localizes mention states per view and caches until invalidated", async () => {
+  const saved = doc([{ id: "p", type: "paragraph", props: {}, content: [{ type: "mention", attrs: { kind: "cached", id: "1", label: "old" } }] }]);
+  const resolve = vi.fn((deleted: boolean) => deleted ? { status: "deleted" as const } : { status: "noAccess" as const });
+  const tree = (deleted: boolean) => {
+    const kinds = [{ id: "cached", renderChip: () => resolve(deleted) }];
+    return <><Editor.View doc={saved} mentionKinds={kinds} locale="ko" labels={{ mentionNoAccess: "비공개" }} />
+      <Editor.View doc={saved} mentionKinds={kinds} /></>;
+  };
+  const view = render(tree(true));
+  await view.findByLabelText("Deleted");
+  view.getByLabelText("삭제됨");
+  view.rerender(tree(false));
+  await act(async () => {});
+  expect(resolve).toHaveBeenCalledTimes(1);
+  await act(async () => invalidateMentions("cached"));
+  view.getByLabelText("비공개");
+  view.getByLabelText("No access");
+  expect(resolve).toHaveBeenCalledTimes(2);
+  registerMentionResolver("cached", undefined);
+});
+
+it("highlights nested code per view and drops stale ranges", async () => {
+  vi.useFakeTimers();
+  const registry = new Map<string, Set<Range>>();
+  const saved = (text: string) => doc([{ id: "p", type: "paragraph", props: {}, children: [
+    { id: "c", type: "codeBlock", props: { language: "js" }, content: [{ type: "text", text }] },
+  ] }]);
+  const tokens = [{ token: "keyword" as const, from: 0, to: 1 }];
+  let finish!: (value: typeof tokens) => void;
+  const highlight = vi.fn((code: string) => code === "old" ? new Promise<typeof tokens>(r => { finish = r; }) : tokens);
+  const tree = (text: string) => <Editor.View doc={saved(text)} highlighter={{ highlight }} />;
+  try {
+    vi.stubGlobal("Highlight", undefined);
+    const view = render(tree("off"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(highlight).not.toHaveBeenCalled();
+    vi.stubGlobal("CSS", { highlights: registry });
+    vi.stubGlobal("Highlight", Set);
+    view.rerender(tree("old"));
+    const other = render(tree("second"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(highlight).toHaveBeenCalledWith("old", "js");
+    view.rerender(tree("new"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); finish(tokens); });
+    const ranges = registry.get("jul-editor-keyword")!;
+    expect(Array.from(ranges, String).sort()).toEqual(["n", "s"]);
+    other.unmount();
+    expect(Array.from(ranges, String)).toEqual(["n"]);
+    view.unmount();
+    expect(ranges.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

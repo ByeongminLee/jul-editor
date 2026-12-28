@@ -6,9 +6,10 @@
 
 import type { ComponentPropsWithoutRef } from "react";
 import { forwardRef, useContext } from "react";
-import { LabelsContext } from "../context.js";
+import { canMergeCells } from "@jul-editor/core";
+import { LabelsContext, useEditorContext } from "../context.js";
 import { Slot } from "../slot.js";
-import { useCommands, useEditor, useReadOnly } from "../hooks.js";
+import { useCommands, useEditor, useEditorState, useReadOnly } from "../hooks.js";
 import { handleClick, handleMouseDown } from "../toolbar.js";
 import type { Labels } from "../labels.js";
 import { useTableState } from "./use-table-state.js";
@@ -22,22 +23,28 @@ export interface TableButtonProps extends ComponentPropsWithoutRef<"button"> {
   asChild?: boolean;
 }
 
-/** `run` is called with `useCommands()` on click; `disabled` follows
- * `useTableState().inTable` unless the caller passes their own.
- * `labelKey` (not a fixed string) so the fallback text follows `<Editor
- * locale>`/`<Editor labels>`, same convention as toolbar.tsx's own atoms. */
-function createTableButton(run: (commands: ReturnType<typeof useCommands>) => void, labelKey: keyof Labels) {
-  return forwardRef<HTMLButtonElement, TableButtonProps>(function TableButton({ asChild, children, onClick, onMouseDown, disabled, ...props }, ref) {
-    const { inTable } = useTableState();
+function createTableButton(
+  run: (commands: ReturnType<typeof useCommands>) => void,
+  labelKey: keyof Labels,
+  disabledWhen: (state: ReturnType<typeof useTableState>) => boolean = state => !state.inTable,
+  flag?: "headerRow" | "rowNumbers" | "stickyHeader" | "stickyFirstColumn",
+) {
+  return forwardRef<HTMLButtonElement, TableButtonProps>(function TableButton({ asChild, children, onClick, onMouseDown, disabled, "aria-label": ariaLabel, ...props }, ref) {
+    const state = useTableState();
+    const readOnly = useReadOnly();
     const commands = useCommands();
     const editor = useEditor();
     const label = useContext(LabelsContext)[labelKey];
+    const on = flag && state[flag];
     const Comp = (asChild ? Slot : "button") as "button";
     return (
       <Comp
         ref={ref}
         type={asChild ? undefined : "button"}
-        disabled={disabled ?? !inTable}
+        aria-label={ariaLabel ?? label}
+        aria-pressed={on}
+        data-active={on ? "" : undefined}
+        disabled={readOnly || (disabled ?? disabledWhen(state))}
         {...toolbarItemAttrs}
         onMouseDown={handleMouseDown(onMouseDown)}
         onClick={handleClick(editor, () => run(commands), onClick)}
@@ -58,17 +65,20 @@ export interface InsertTableButtonProps extends TableButtonProps {
 /** Unlike every other atom here, InsertTable is never disabled by
  * `useTableState` (it's how you GET into a table in the first place). */
 export const InsertTable = /* @__PURE__ */ forwardRef<HTMLButtonElement, InsertTableButtonProps>(function InsertTable(
-  { asChild, children, onClick, onMouseDown, rows = 3, cols = 3, headerRow, ...props },
+  { asChild, children, onClick, onMouseDown, disabled, "aria-label": ariaLabel, rows = 3, cols = 3, headerRow, ...props },
   ref,
 ) {
   const commands = useCommands();
   const editor = useEditor();
+  const readOnly = useReadOnly();
   const label = useContext(LabelsContext).tableInsertTable;
   const Comp = (asChild ? Slot : "button") as "button";
   return (
     <Comp
       ref={ref}
       type={asChild ? undefined : "button"}
+      disabled={readOnly || disabled}
+      aria-label={ariaLabel ?? label}
       {...toolbarItemAttrs}
       onMouseDown={handleMouseDown(onMouseDown)}
       onClick={handleClick(editor, () => commands.insertTable(rows, cols, headerRow !== undefined ? { headerRow } : undefined), onClick)}
@@ -87,104 +97,27 @@ export const DeleteRow = /* @__PURE__ */ createTableButton((c) => c.deleteRow(),
 export const DeleteColumn = /* @__PURE__ */ createTableButton((c) => c.deleteColumn(), "tableDeleteColumn");
 export const DeleteTable = /* @__PURE__ */ createTableButton((c) => c.deleteTable(), "tableDeleteTable");
 
-// ---- merge/split/move -------------------------------------------------
-// Same shape as `createTableButton` above, but `disabled` follows a
-// TableState-derived predicate instead of plain `inTable` (e.g. SplitCell is
-// disabled even INSIDE a table when the current cell isn't actually merged).
+const MergeButton = /* @__PURE__ */ createTableButton(c => c.mergeCells(), "tableMergeCells");
 
-function createTableStateButton(disabledWhen: (s: ReturnType<typeof useTableState>) => boolean, run: (commands: ReturnType<typeof useCommands>) => void, labelKey: keyof Labels) {
-  return forwardRef<HTMLButtonElement, TableButtonProps>(function TableStateButton({ asChild, children, onClick, onMouseDown, disabled, ...props }, ref) {
-    const state = useTableState();
-    const commands = useCommands();
-    const editor = useEditor();
-    const label = useContext(LabelsContext)[labelKey];
-    const Comp = (asChild ? Slot : "button") as "button";
-    return (
-      <Comp
-        ref={ref}
-        type={asChild ? undefined : "button"}
-        disabled={disabled ?? disabledWhen(state)}
-        {...toolbarItemAttrs}
-        onMouseDown={handleMouseDown(onMouseDown)}
-        onClick={handleClick(editor, () => run(commands), onClick)}
-        {...props}
-      >
-        {children ?? label}
-      </Comp>
-    );
-  });
-}
-
-/** Merges the current `cells` rectangle selection into one cell; disabled
- * unless the current selection actually IS a rectangle (a single-cell caret
- * has nothing to merge). */
-export const MergeCells = /* @__PURE__ */ createTableStateButton((s) => !s.selection, (c) => c.mergeCells(), "tableMergeCells");
-/** Splits the current (merged) cell back apart; disabled unless it's
- * actually merged (colspan/rowspan > 1). */
-export const SplitCell = /* @__PURE__ */ createTableStateButton((s) => !s.inTable || (s.colspan <= 1 && s.rowspan <= 1), (c) => c.splitCell(), "tableSplitCell");
-export const MoveRowUp = /* @__PURE__ */ createTableStateButton((s) => !s.inTable || s.row <= 0, (c) => c.moveRowUp(), "tableMoveRowUp");
-export const MoveRowDown = /* @__PURE__ */ createTableStateButton((s) => !s.inTable || s.row + s.rowspan >= s.rows, (c) => c.moveRowDown(), "tableMoveRowDown");
-export const MoveColumnLeft = /* @__PURE__ */ createTableStateButton((s) => !s.inTable || s.col <= 0, (c) => c.moveColumnLeft(), "tableMoveColumnLeft");
-export const MoveColumnRight = /* @__PURE__ */ createTableStateButton((s) => !s.inTable || s.col + s.colspan >= s.cols, (c) => c.moveColumnRight(), "tableMoveColumnRight");
-
-export const ToggleHeaderRow = /* @__PURE__ */ forwardRef<HTMLButtonElement, TableButtonProps>(function ToggleHeaderRow({ asChild, children, onClick, onMouseDown, disabled, ...props }, ref) {
-  const { inTable, headerRow } = useTableState();
-  const commands = useCommands();
-  const editor = useEditor();
-  const label = useContext(LabelsContext).tableHeaderRow;
-  const Comp = (asChild ? Slot : "button") as "button";
-  return (
-    <Comp
-      ref={ref}
-      type={asChild ? undefined : "button"}
-      disabled={disabled ?? !inTable}
-      aria-pressed={headerRow}
-      data-active={headerRow ? "" : undefined}
-      {...toolbarItemAttrs}
-      onMouseDown={handleMouseDown(onMouseDown)}
-      onClick={handleClick(editor, () => commands.toggleHeaderRow(), onClick)}
-      {...props}
-    >
-      {children ?? label}
-    </Comp>
-  );
+/** Merges a complete rectangle containing at least two cells. */
+export const MergeCells = /* @__PURE__ */ forwardRef<HTMLButtonElement, TableButtonProps>(function MergeCells(props, ref) {
+  const { registry } = useEditorContext("MergeCells");
+  const enabled = useEditorState(({ store, selection }) => !!selection && canMergeCells(store, registry, selection));
+  return <MergeButton {...props} ref={ref} disabled={props.disabled || !enabled} />;
 });
 
-// ---- display toggles and cell background -----------------------------------
-// Row numbers and the sticky settings are flags stored on the table (a plain
-// setProps, undoable in one step). They are read-only-aware: read-only leaves
-// them disabled, and core refuses the change anyway.
+/** Splits the current (merged) cell back apart; disabled unless it's
+ * actually merged (colspan/rowspan > 1). */
+export const SplitCell = /* @__PURE__ */ createTableButton((c) => c.splitCell(), "tableSplitCell", (s) => !s.inTable || (s.colspan <= 1 && s.rowspan <= 1));
+export const MoveRowUp = /* @__PURE__ */ createTableButton((c) => c.moveRowUp(), "tableMoveRowUp", (s) => !s.inTable || s.row <= 0);
+export const MoveRowDown = /* @__PURE__ */ createTableButton((c) => c.moveRowDown(), "tableMoveRowDown", (s) => !s.inTable || s.row + s.rowspan >= s.rows);
+export const MoveColumnLeft = /* @__PURE__ */ createTableButton((c) => c.moveColumnLeft(), "tableMoveColumnLeft", (s) => !s.inTable || s.col <= 0);
+export const MoveColumnRight = /* @__PURE__ */ createTableButton((c) => c.moveColumnRight(), "tableMoveColumnRight", (s) => !s.inTable || s.col + s.colspan >= s.cols);
 
-function createTableFlagToggle(flag: "rowNumbers" | "stickyHeader" | "stickyFirstColumn", run: (commands: ReturnType<typeof useCommands>) => void, labelKey: keyof Labels) {
-  return forwardRef<HTMLButtonElement, TableButtonProps>(function TableFlagToggle({ asChild, children, onClick, onMouseDown, disabled, ...props }, ref) {
-    const state = useTableState();
-    const readOnly = useReadOnly();
-    const commands = useCommands();
-    const editor = useEditor();
-    const label = useContext(LabelsContext)[labelKey];
-    const on = state[flag];
-    const Comp = (asChild ? Slot : "button") as "button";
-    return (
-      <Comp
-        ref={ref}
-        type={asChild ? undefined : "button"}
-        disabled={disabled ?? (!state.inTable || readOnly)}
-        aria-pressed={on}
-        data-active={on ? "" : undefined}
-        {...toolbarItemAttrs}
-        onMouseDown={handleMouseDown(onMouseDown)}
-        onClick={handleClick(editor, () => run(commands), onClick)}
-        {...props}
-      >
-        {children ?? label}
-      </Comp>
-    );
-  });
-}
-
-export const ToggleRowNumbers = /* @__PURE__ */ createTableFlagToggle("rowNumbers", (c) => c.toggleRowNumbers(), "tableRowNumbers");
-export const ToggleStickyHeader = /* @__PURE__ */ createTableFlagToggle("stickyHeader", (c) => c.toggleStickyHeader(), "tableStickyHeader");
-export const ToggleStickyFirstColumn = /* @__PURE__ */ createTableFlagToggle("stickyFirstColumn", (c) => c.toggleStickyFirstColumn(), "tableStickyFirstColumn");
+export const ToggleHeaderRow = /* @__PURE__ */ createTableButton(c => c.toggleHeaderRow(), "tableHeaderRow", undefined, "headerRow");
+export const ToggleRowNumbers = /* @__PURE__ */ createTableButton((c) => c.toggleRowNumbers(), "tableRowNumbers", undefined, "rowNumbers");
+export const ToggleStickyHeader = /* @__PURE__ */ createTableButton((c) => c.toggleStickyHeader(), "tableStickyHeader", undefined, "stickyHeader");
+export const ToggleStickyFirstColumn = /* @__PURE__ */ createTableButton((c) => c.toggleStickyFirstColumn(), "tableStickyFirstColumn", undefined, "stickyFirstColumn");
 
 const COLOR_LABEL_KEYS: Record<CellBackgroundToken, keyof Labels> = {
   gray: "tableColorGray",
@@ -220,6 +153,7 @@ export const CellBackgroundButtons = /* @__PURE__ */ forwardRef<HTMLDivElement, 
             key={token}
             type="button"
             disabled={off}
+            aria-label={labels[COLOR_LABEL_KEYS[token]]}
             aria-pressed={pressed}
             data-active={pressed ? "" : undefined}
             data-cell-background={token}
@@ -232,7 +166,7 @@ export const CellBackgroundButtons = /* @__PURE__ */ forwardRef<HTMLDivElement, 
           </button>
         );
       })}
-      <button type="button" disabled={off} aria-pressed={state.background === null} data-cell-background="" {...toolbarItemAttrs} onMouseDown={handleMouseDown()} onClick={handleClick(editor, () => commands.setCellBackground(null))}>
+      <button type="button" disabled={off} aria-label={labels.tableCellBackgroundNone} aria-pressed={state.background === null} data-cell-background="" {...toolbarItemAttrs} onMouseDown={handleMouseDown()} onClick={handleClick(editor, () => commands.setCellBackground(null))}>
         {labels.tableCellBackgroundNone}
       </button>
     </div>

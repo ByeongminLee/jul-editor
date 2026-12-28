@@ -32,6 +32,9 @@ export interface BundledViewProps extends Omit<VoidRendererProps, "editor" | "bl
   children?: ReactNode;
 }
 
+/** One renderer map for both surfaces, e.g. `const views: SharedRenderers = { image: ImageView }`. */
+export type SharedRenderers = Record<string, (props: BundledViewProps) => ReactNode>;
+
 /** getSnapshot/subscribe pair for the current EditorState, usable before the
  * real core editor exists (SSR / pre-mount: seeded with a plain `fromDoc`
  * snapshot, no DOM involved) and after (kept in sync from the 'change'

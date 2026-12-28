@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { hasMentionResolver } from "@jul-editor/core";
+import { coreRegistry, hasMentionResolver } from "@jul-editor/core";
 import { renderToString } from "react-dom/server";
-import { expect, it } from "vitest";
-import { Editor } from "./";
+import { expect, it, vi } from "vitest";
+import { Editor, renderInlineChars, renderPlainContent, toInlineChars } from "./";
 
 it("server-renders a saved document without DOM access or editing controls", () => {
   const html = renderToString(<Editor.View doc={{ version: 1, blocks: [
@@ -27,4 +27,23 @@ it("server-renders resolved mention kinds as pending: no stored name, no resolve
   expect(html).toContain("#open");
   expect(calls).toBe(0);
   expect(hasMentionResolver("page")).toBe(false);
+});
+
+it("renders long marked runs without per-character serialization", () => {
+  const text = "💡".repeat(8000);
+  const content = [{ type: "text" as const, text, marks: [{ type: "bold" }, { type: "textColor", attrs: { color: "red" } }] }];
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    const html = renderToString(<Editor.View highlighter={{ highlight: () => { throw new Error("server"); } }}
+      doc={{ version: 1, blocks: [{ id: "p", type: "paragraph", props: {}, content }] }} />);
+    expect(html).toContain(text);
+    expect(html).toContain("<strong>");
+    expect(html).toContain('data-jul-editor-color="red"');
+    expect(stringify.mock.calls.length).toBeLessThan(100);
+  } finally {
+    stringify.mockRestore();
+  }
+  const mixed = [...content, { type: "mention" as const, attrs: { kind: "plain", id: "m", label: "Name" } }];
+  expect(renderToString(<>{renderPlainContent(mixed, coreRegistry)}</>))
+    .toBe(renderToString(<>{renderInlineChars(toInlineChars(mixed, coreRegistry), "plain")}</>));
 });

@@ -1,9 +1,9 @@
-import type { Doc } from "@jul-editor/core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { coreRegistry, createEditor, type Doc } from "@jul-editor/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Editor, useEditor, VERSION } from "./";
-import type { VoidRendererProps } from "./";
+import { defaultRenderers, Editor, useActiveMarks, useEditor, useEditorState, VERSION } from "./";
+import type { SharedRenderers, VoidRendererProps } from "./";
 
 afterEach(() => {
   cleanup();
@@ -494,4 +494,78 @@ describe("@jul-editor/react", () => {
     expect(editor.getDoc().blocks.find(block => block.id === ids[0])?.props).toMatchObject({src: "/assets/photo.png", assetId: "photo-1"});
   });
 
+});
+
+it("syncs an external editor until unmount", () => {
+  const editor = createEditor({ element: document.createElement("div"), registry: coreRegistry, defaultValue: makeDoc("a") });
+  const changed = vi.fn();
+  function State() {
+    const selection = useEditorState(s => s.selection);
+    const marks = useActiveMarks();
+    return <output>{selection?.type}{marks.has("bold") && " bold"}</output>;
+  }
+  const tree = (readOnly: boolean) => <Editor editor={editor} readOnly={readOnly} onChange={changed}><Editor.Content /><State /></Editor>;
+  const view = render(tree(true));
+  expect(editor.isReadOnly()).toBe(true);
+  view.rerender(tree(false));
+  const at = { blockId: "p1", offset: 1 };
+  act(() => editor.update(tx => tx.setSelection({ type: "text", anchor: at, focus: at })));
+  act(() => editor.commands.toggleMark("bold"));
+  expect(view.getByRole("status").textContent).toBe("text bold");
+  expect(changed).not.toHaveBeenCalled();
+  act(() => editor.update(tx => tx.insertText(at, "b")));
+  expect(changed).toHaveBeenCalledTimes(1);
+  view.unmount();
+  editor.update(tx => tx.insertText(at, "c"));
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(editor.getDoc().blocks[0]?.content?.[0]).toMatchObject({ text: "acb" });
+  editor.destroy();
+});
+
+it("keeps the mode of an external editor without a readOnly prop", () => {
+  const editor = createEditor({ element: document.createElement("div"), registry: coreRegistry, defaultValue: makeDoc("a"), readOnly: true });
+  const view = render(<Editor editor={editor}><Editor.Content /></Editor>);
+  expect(editor.isReadOnly()).toBe(true);
+  view.unmount();
+  editor.destroy();
+});
+
+it("reselects when only the block id changes", () => {
+  function Type({ id }: { id: string }) {
+    return useEditorState(s => s.store.records.get(id)?.type ?? "missing");
+  }
+  const tree = (id: string) => <Editor defaultValue={makeDoc("a")}><Editor.Content /><Type id={id} /></Editor>;
+  const view = render(tree("p1"));
+  view.getByText("paragraph");
+  view.rerender(tree("other"));
+  view.getByText("missing");
+});
+
+it("types shared renderers and custom slash items", () => {
+  const renderers: SharedRenderers = { ...defaultRenderers, plugin: ({ children }) => children, card: ({ block }) => block.id };
+  const items = [{ id: "p", type: "paragraph", title: "Text", keywords: [], group: "basic", Icon: () => null }];
+  const tree = <Editor renderers={renderers}>
+    <Editor.View doc={makeDoc("")} renderers={renderers} />
+    <Editor.SlashMenu items={items}>{({ items }) => items.map(i => <i.Icon key={i.group} />)}</Editor.SlashMenu>
+    <Editor.SlashMenu items={defaults => defaults} extraItems={items} />
+  </Editor>;
+  expect(tree.type).toBe(Editor);
+});
+
+it("restores the toolbar tab stop after child changes", async () => {
+  render(<Editor defaultValue={makeDoc("x")}><Editor.Content /><Probe />
+    <Editor.Toolbar><Editor.Bold /><button aria-disabled="true">Later</button><Editor.Undo /><Editor.Redo /></Editor.Toolbar>
+  </Editor>);
+  const [bold, later, undo, redo] = screen.getAllByRole("button") as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+  const point = { blockId: "p1", offset: 0 };
+  await act(async () => testEditor().update(tx => tx.setSelection({ type: "text", anchor: point, focus: point })));
+  await act(async () => testEditor().commands.setBlockType("codeBlock"));
+  expect([bold.tabIndex, undo.tabIndex]).toEqual([-1, 0]);
+  fireEvent.keyDown(undo, { key: "End" });
+  expect(document.activeElement).toBe(redo);
+  await act(async () => { later.removeAttribute("aria-disabled"); redo.remove(); });
+  expect(later.tabIndex).toBe(0);
+  fireEvent.keyDown(later, { key: "End" });
+  fireEvent.keyDown(undo, { key: "Home" });
+  expect(document.activeElement).toBe(later);
 });

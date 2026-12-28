@@ -26,7 +26,7 @@ export interface MentionKindSpec {
   search(query: string, signal: AbortSignal): Promise<MentionSearchResult[]> | MentionSearchResult[];
   /** Custom option markup; the default is the label. */
   renderItem?: (item: MentionItem, state: { active: boolean }) => ReactNode;
-  /** Resolves the chip's current state; the default shows the stored label. */
+  /** Resolves the chip's current state; the default shows the stored label. Call `invalidateMentions()` when the user changes. */
   renderChip?: (mention: { kind: string; id: string; label: string }) => MentionChipState | Promise<MentionChipState>;
 }
 

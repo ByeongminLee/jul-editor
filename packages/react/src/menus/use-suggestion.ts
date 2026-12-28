@@ -90,6 +90,7 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
   const [items, setItems] = useState<Item[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [refresh, setRefresh] = useState(0); // a query that changed and changed back within one batch still needs its items
 
   // Refs so the (stable, registered-once) core callbacks always see the
   // latest closures/state without re-registering on every render.
@@ -111,30 +112,37 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
     handleRef.current?.closeSuggestion();
   }, []);
 
-  /** The items for the current query: the fetched list once it has landed,
-   * else a synchronous source read on the spot (null while an async one is
-   * still in flight). */
-  const flushItems = useCallback((): Item[] | null => {
-    if (!loadingRef.current) return itemsValueRef.current;
-    let result: Item[] | Promise<Item[]>;
+  const requestIdRef = useRef(0);
+  const pendingRef = useRef<{ source: typeof opts.items; result: Promise<Item[]> } | null>(null);
+  // Enter can start the same lookup before the debounce expires.
+  const readItems = useCallback(() => {
+    const source = optsRef.current.items;
+    if (pendingRef.current?.source === source) return pendingRef.current.result;
     try {
-      result = optsRef.current.items(queryRef.current);
+      const result = source(queryRef.current);
+      if (Array.isArray(result)) return result;
+      pendingRef.current = { source, result: result.catch(() => []) };
+      return pendingRef.current.result;
     } catch {
       return [];
     }
-    return Array.isArray(result) ? result : null;
   }, []);
 
-  const select = useCallback(
-    (i: number, list: Item[] = itemsValueRef.current) => {
+  const pick = useCallback(
+    (i: number, list: Item[]) => {
       const item = list[i];
       const currentRange = rangeRef.current;
-      if (!item || !currentRange || !editor) return;
+      if (!openRef.current || !item || !currentRange || !editor) return;
       optsRef.current.onSelect(item, { editor, range: currentRange, close });
       close();
     },
     [editor, close],
   );
+
+  const select = useCallback((i: number) => {
+    if (loadingRef.current || items !== itemsValueRef.current || opts.items !== optsRef.current.items || query !== queryRef.current) return;
+    pick(i, items);
+  }, [items, opts.items, query, pick]);
 
   useEffect(() => {
     if (!editor) return;
@@ -153,7 +161,15 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
         setQuery(state.query);
         setRange(state.range);
         setRect(state.rect);
-        if (fresh) setActiveIndex(0);
+        rangeRef.current = state.range;
+        if (fresh || !state.open) {
+          requestIdRef.current++;
+          setRefresh((n) => n + 1);
+          pendingRef.current = null;
+          loadingRef.current = state.open;
+          itemsValueRef.current = [];
+          setActiveIndex(0);
+        }
       },
       onKey(e) {
         // Korean/Japanese IME: keys that confirm a composition are not commands.
@@ -175,13 +191,13 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
           // query (a synchronous source is read right away) instead of being
           // lost; nothing to pick ("No results") closes the menu and lets the
           // key through (Enter splits the line).
-          const pending = flushItems();
-          if (pending === null) return true; // async source still loading
+          const pending = loadingRef.current ? readItems() : itemsValueRef.current;
+          if (!Array.isArray(pending)) return true; // async source still loading
           if (pending.length === 0) {
             close();
             return false;
           }
-          select(pending === itemsValueRef.current ? activeIndexRef.current : 0, pending);
+          pick(pending === itemsValueRef.current ? activeIndexRef.current : 0, pending);
           return true;
         }
         if (e.key === "Tab") {
@@ -199,55 +215,42 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
     // char/allowSpaces/startOfLine changing re-registers with the new config;
     // onSelect/onTab are read fresh via optsRef, not dependencies here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, opts.char, opts.allowSpaces, opts.startOfLine, close, select, flushItems]);
+  }, [editor, opts.char, opts.allowSpaces, opts.startOfLine, close, pick, readItems]);
 
   // Debounced (100ms), race-protected item fetch: a `requestId` counter bumps
   // on every open/query/items-source change, and only the response matching
   // the CURRENT requestId is ever applied -- an in-flight older request (sync
   // or async, doesn't matter) that resolves late is silently dropped, so the
   // latest query always wins even out of arrival order.
-  const requestIdRef = useRef(0);
   useEffect(() => {
     if (!open) {
-      setItems([]);
+      setItems(previous => previous.length ? [] : previous);
       setLoading(false);
       return;
     }
+    // The previous list stays on screen while loading, so the menu does not flash; `loading` keeps it from being picked.
     const requestId = ++requestIdRef.current;
+    setActiveIndex(0);
     setLoading(true);
-    const timer = setTimeout(() => {
-      let result: Item[] | Promise<Item[]>;
-      try {
-        result = optsRef.current.items(query);
-      } catch {
-        if (requestIdRef.current === requestId) {
-          setItems([]);
-          setLoading(false);
-        }
+    const timer = setTimeout(async () => {
+      if (requestIdRef.current !== requestId) return;
+      const resolved = await readItems();
+      if (requestIdRef.current !== requestId) return;
+      pendingRef.current = null;
+      // A multi-word query with no matches is ordinary text.
+      if (optsRef.current.allowSpaces && resolved.length === 0 && /\s/.test(query)) {
+        close();
         return;
       }
-      Promise.resolve(result).then(
-        (resolved) => {
-          if (requestIdRef.current !== requestId) return; // stale: a newer query has since been requested
-          // A multi-word query that matches nothing is ordinary text ("/usr/bin is a path"), not a search.
-          if (optsRef.current.allowSpaces && resolved.length === 0 && /\s/.test(query)) {
-            close();
-            return;
-          }
-          setItems(resolved);
-          setActiveIndex(0);
-          setLoading(false);
-        },
-        () => {
-          if (requestIdRef.current !== requestId) return;
-          setItems([]);
-          setLoading(false);
-        },
-      );
+      setItems(resolved);
+      setActiveIndex(0);
+      setLoading(false);
     }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, query, opts.items]);
+    return () => {
+      clearTimeout(timer);
+      requestIdRef.current++;
+    };
+  }, [open, query, refresh, opts.items, readItems, close]);
 
   // Only the open suggestion owns the editor's temporary combobox semantics.
   useEffect(() => {

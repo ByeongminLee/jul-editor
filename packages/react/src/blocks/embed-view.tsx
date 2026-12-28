@@ -96,7 +96,7 @@ export function EmbedView({ block, selected, updateProps, readOnly }: BundledVie
           {title || url}
         </a>
       )}
-      {selected && <input aria-label={labels.embedTitle} value={title} onChange={(e) => updateProps({ title: e.target.value })} placeholder={labels.embedTitlePlaceholder} />}
+      {selected && !readOnly && <input aria-label={labels.embedTitle} value={title} onChange={(e) => updateProps({ title: e.target.value })} placeholder={labels.embedTitlePlaceholder} />}
     </div>
   );
 }

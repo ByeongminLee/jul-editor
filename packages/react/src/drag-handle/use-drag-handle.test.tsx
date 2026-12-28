@@ -635,16 +635,51 @@ it("announces keyboard moves in Korean", () => {
   render(<Editor defaultValue={twoParas()} locale="ko"><Editor.Content /><Probe /></Editor>);
   const handle = document.querySelector('[data-testid="handle"]') as HTMLElement;
   act(() => fireEvent.keyDown(handle, { key: " " }));
-  expect(testState().announcement).toContain("블록을 선택했습니다");
+  expect(testState().announcement).toContain("블록을 선택했어요");
   act(() => fireEvent.keyDown(handle, { key: "ArrowDown" }));
-  expect(testState().announcement).toBe("1칸 이동했습니다.");
+  expect(testState().announcement).toBe("1칸 이동했어요.");
 });
 
 it("supports partial drag label overrides", () => {
   render(<Editor defaultValue={twoParas()} locale="ko" labels={{ dragDropped: "완료" }}><Editor.Content /><Probe /></Editor>);
   const handle = document.querySelector('[data-testid="handle"]') as HTMLElement;
   act(() => fireEvent.keyDown(handle, { key: " " }));
-  expect(testState().announcement).toContain("블록을 선택했습니다");
+  expect(testState().announcement).toContain("블록을 선택했어요");
   act(() => fireEvent.keyDown(handle, { key: "Enter" }));
   expect(testState().announcement).toBe("완료");
+});
+
+it("pins the expanded handle across portal menus until deletion", () => {
+  const view = render(<Editor defaultValue={twoParas()}><Editor.Content /><Probe />
+    {createPortal(<div data-jul-editor-keep-selection=""><button>Menu</button><button>Submenu</button></div>, document.body)}
+  </Editor>);
+  const handle = view.getByTestId("handle");
+  act(() => handle.focus());
+  handle.setAttribute("aria-expanded", "true");
+  for (const name of ["Menu", "Submenu"]) {
+    const target = view.getByText(name);
+    act(() => target.focus());
+    fireEvent.pointerMove(target, { clientX: 900 });
+    expect(testState().blockId).toBe("p1");
+  }
+  fireEvent.keyDown(handle, { key: " " });
+  expect(testState().dragging).toBe(false);
+  handle.setAttribute("aria-expanded", "false");
+  act(() => fireEvent.pointerDown(document.body));
+  expect(testState().blockId).toBeNull();
+  act(() => handle.focus());
+  handle.setAttribute("aria-expanded", "true");
+  act(() => testEditor().setDoc({ version: 1, blocks: twoParas().blocks.slice(1) }));
+  expect(testState().blockId).toBeNull();
+});
+
+it("keeps clicks and small pointer motions silent", () => {
+  const view = render(<Editor defaultValue={twoParas()} locale="ko"><Editor.Content /><Probe /></Editor>);
+  const handle = view.getByTestId("handle");
+  fireEvent.pointerDown(handle, { clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(handle, { clientX: 12, clientY: 11 });
+  expect(testState().dragging).toBe(false);
+  fireEvent.pointerUp(handle);
+  expect(testState().announcement).toBe("");
+  expect(handle.getAttribute("aria-roledescription")).toBe("끌기 손잡이");
 });

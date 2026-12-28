@@ -22,6 +22,8 @@ export type { MentionItem, MentionKindSpec };
 
 export interface MentionMenuRenderArgs {
   items: MentionItem[];
+  /** Kind ids that failed for the current query. */
+  failedKinds?: readonly string[];
   activeIndex: number;
   loading: boolean;
   /** "user" | "post" in legacy mode; the filtered kind id (or "all") in `kinds` mode. */
@@ -131,7 +133,7 @@ export function MentionMenu({ onSearch, kinds, char = "@", className, children }
   // The kinds-mode markup is built inside the component so it shares the hook state above.
   function renderKindMenu(): ReactNode {
     const list = kindsRef.current;
-    const failed = search.failed;
+    const failed = suggestion.loading ? [] : search.failed;
     const rows = suggestion.items;
     const groups: { spec: MentionKindSpec | undefined; kind: string; rows: { item: MentionItem; index: number }[] }[] = [];
     rows.forEach((item, index) => {
@@ -143,6 +145,7 @@ export function MentionMenu({ onSearch, kinds, char = "@", className, children }
     const classes = typeof className === "object" ? className : {};
     const kindArgs: MentionMenuRenderArgs = {
       items: rows,
+      failedKinds: failed,
       activeIndex: suggestion.activeIndex,
       loading: suggestion.loading,
       kind: filter ?? "all",

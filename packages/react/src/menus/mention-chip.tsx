@@ -3,15 +3,28 @@
 // a title is never shown while the reader has no access or the lookup is
 // pending. The stored label is shown only for a kind without `renderChip`.
 import type { ReactNode } from "react";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
 import { getMentionDisplayTexts, mentionDisplayStatus, mentionShownText, onMentionDisplayChange, registerMentionResolver } from "@jul-editor/core";
+import { LabelsContext } from "../context.js";
+import { EN_LABELS } from "../labels.js";
 import type { MentionKindSpec } from "./types.js";
 
-/** Registers each kind's `renderChip` with the core display registry (a kind without one shows its stored label). */
+type RenderChip = NonNullable<MentionKindSpec["renderChip"]>;
+type ChipResolver = { render: RenderChip; resolve: RenderChip };
+const resolvers = new Map<string, ChipResolver>();
+
+/** Keep resolver identity stable across renders. Call invalidateMentions() when the user changes. */
 export function registerMentionKinds(kinds: Pick<MentionKindSpec, "id" | "renderChip">[] | undefined): void {
-  for (const k of kinds ?? []) {
-    const render = k.renderChip;
-    registerMentionResolver(k.id, render ? (target) => render({ kind: target.kind, id: target.id, label: target.label }) : undefined);
+  for (const { id, renderChip } of kinds ?? []) {
+    if (!renderChip) {
+      resolvers.delete(id);
+      registerMentionResolver(id, undefined);
+      continue;
+    }
+    const entry: ChipResolver = resolvers.get(id) ?? { render: renderChip, resolve: target => entry.render(target) };
+    entry.render = renderChip;
+    resolvers.set(id, entry);
+    registerMentionResolver(id, entry.resolve);
   }
 }
 
@@ -29,7 +42,13 @@ export function useMentionText(kind: string, id: string, label: string, serverPe
   const read = () => `${mentionDisplayStatus(kind, id)}\n${mentionShownText(kind, id, label)}`;
   const shown = useSyncExternalStore(subscribe, read, serverPending ? () => `pending\n${getMentionDisplayTexts().pending}` : read);
   const split = shown.indexOf("\n");
-  return { status: shown.slice(0, split), text: shown.slice(split + 1) };
+  const labels = useContext(LabelsContext);
+  const status = shown.slice(0, split);
+  let text = shown.slice(split + 1);
+  // the untouched built-in text follows the locale; one the host set with setMentionDisplayTexts stays
+  if (status === "deleted" && text === EN_LABELS.mentionDeleted) text = labels.mentionDeleted;
+  if (status === "noAccess" && text === EN_LABELS.mentionNoAccess) text = labels.mentionNoAccess;
+  return { status, text };
 }
 
 export interface MentionChipProps {

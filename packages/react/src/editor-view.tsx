@@ -1,14 +1,14 @@
 "use client";
 
-import { blockWrapperAttrs, COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createRegistry, embedIframeSrc, getProp, isText, isVoidBlockSpec, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
-import type { TableLayout } from "@jul-editor/core";
+import { blockWrapperAttrs, COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createHighlightController, createRegistry, fromDoc, withResolvedMentionLabels, embedIframeSrc, getProp, isText, isVoidBlockSpec, sanitizeImageSource, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
+import type { Highlighter, TableLayout } from "@jul-editor/core";
 import type { Block, BlockSpec, Doc, InlineSpec, Json, MarkSpec, Registry } from "@jul-editor/core";
-import { useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import type { ClipboardEvent, ComponentType, CSSProperties, ReactNode } from "react";
 import { toHTML, toText } from "@jul-editor/core/serde";
 import { LabelsContext, ReadOnlyContext } from "./context.js";
 import { renderPlainContent, ViewMentionKindsContext, type ViewMentionKind } from "./inline-content.js";
-import { resolveLabels, type Locale } from "./labels.js";
+import { resolveLabels, type Labels, type Locale } from "./labels.js";
 import { registerMentionKinds } from "./menus/mention-chip.js";
 
 export interface ViewRendererProps {
@@ -35,6 +35,10 @@ export interface EditorViewProps {
   mentionKinds?: ViewMentionKind[];
   renderers?: Record<string, ComponentType<ViewRendererProps>>;
   locale?: Locale;
+  /** Override localized view labels. */
+  labels?: Partial<Labels>;
+  /** Highlight code blocks using the core editor's highlighter. */
+  highlighter?: Highlighter;
   className?: string;
 }
 
@@ -44,7 +48,7 @@ const EMBED_SANDBOX = "allow-scripts allow-same-origin allow-presentation allow-
 function viewVoid(block: Block, locale: Locale): ReactNode {
   const props = block.props;
   if (block.type === "image") {
-    const src = typeof props.src === "string" ? sanitizeUrl(props.src, "image") : null;
+    const src = typeof props.src === "string" ? sanitizeImageSource(props.src) : null;
     const alt = typeof props.alt === "string" ? props.alt : "";
     const caption = typeof props.caption === "string" ? props.caption : "";
     const align = props.align === "left" || props.align === "right" ? props.align : "center";
@@ -81,6 +85,9 @@ function copyTableSelection(event: ClipboardEvent<HTMLTableElement>, table: Bloc
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
+  const common = range.commonAncestorContainer;
+  const cell = (common instanceof Element ? common : common.parentElement)?.closest("td,th");
+  if (cell && range.toString() !== cell.textContent) return;
   const byId = new Map<string, Block>();
   const index = (b: Block): void => { byId.set(b.id, b); b.children?.forEach(index); };
   index(table);
@@ -91,7 +98,7 @@ function copyTableSelection(event: ClipboardEvent<HTMLTableElement>, table: Bloc
     if (row && cells.length > 0) rows.push({ ...row, children: cells.filter((c): c is Block => !!c) });
   }
   if (rows.length === 0) return;
-  const subset = { version: 1, blocks: [{ ...table, children: rows }] };
+  const subset = withResolvedMentionLabels({ version: 1, blocks: [{ ...table, children: rows }] });
   event.clipboardData.setData("text/plain", toText(subset, { registry }));
   event.clipboardData.setData("text/html", toHTML(subset, { registry }));
   event.preventDefault();
@@ -126,9 +133,17 @@ function renderContent(content: Block["content"], registry: Registry): ReactNode
   return <>{renderPlainContent(content, registry)}{isText(last) && last.text.endsWith("\n") && <br />}</>;
 }
 
-function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], locale: Locale, table?: TableRenderCtx): ReactNode {
+function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], view: { locale: Locale; prefix: string; labels: Labels }, table?: TableRenderCtx): ReactNode {
+  const { locale, prefix, labels } = view;
   let ordered = 0;
-  return blocks.map((block) => {
+  return blocks.map((block, index) => {
+    const list = block.type === "orderedListItem" || block.type === "bulletListItem" || block.type === "todoListItem";
+    const first = list && blocks[index - 1]?.type !== block.type;
+    let owns: string[] | undefined;
+    if (first) {
+      owns = [];
+      for (let i = index + 1; blocks[i]?.type === block.type; i++) owns.push(prefix + blocks[i]!.id);
+    }
     ordered = block.type === "orderedListItem" ? ordered + 1 : 0;
     const spec = registry.blocks.get(block.type);
     const isVoid = isVoidBlockSpec(spec) || (!spec && block.content === undefined && !block.children?.length);
@@ -139,7 +154,9 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
     const HeadingTag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
     const content = hasContent && (block.type === "heading"
       ? <HeadingTag data-jul-editor-content>{renderContent(block.content, registry)}</HeadingTag>
-      : <div data-jul-editor-content>{block.type === "codeBlock"
+      : <div data-jul-editor-content role={first ? "listitem" : undefined}>
+        {block.type === "todoListItem" && <span role="checkbox" aria-readonly="true" aria-checked={block.props.checked === true} aria-label={labels.toolbarTodoList} />}
+        {block.type === "codeBlock"
         ? <pre><code>{renderContent(block.content, registry)}</code></pre>
         : renderContent(block.content, registry)}</div>);
     const tctx = block.type === "table" ? tableRenderCtx(block, registry) : undefined;
@@ -151,13 +168,13 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
       const rows = block.children ?? [];
       const head = tctx?.hasHeader && rows[0] ? rows[0] : undefined;
       children = <table role="table" data-jul-editor-children onCopy={(e) => copyTableSelection(e, block, registry)}>
-        {head && <thead role="rowgroup">{renderBlocks([head], depth + 1, registry, renderers, locale, { ...tctx!, inHeader: true })}</thead>}
-        <tbody role="rowgroup">{renderBlocks(head ? rows.slice(1) : rows, depth + 1, registry, renderers, locale, tctx)}</tbody>
+        {head && <thead role="rowgroup">{renderBlocks([head], depth + 1, registry, renderers, view, { ...tctx!, inHeader: true })}</thead>}
+        <tbody role="rowgroup">{renderBlocks(head ? rows.slice(1) : rows, depth + 1, registry, renderers, view, tctx)}</tbody>
       </table>;
     } else if (block.type === "tableRow") {
-      children = renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale, table);
+      children = renderBlocks(block.children ?? [], depth + 1, registry, renderers, view, table);
     } else if (hasChildren) {
-      children = <div data-jul-editor-children>{renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale)}</div>;
+      children = <div data-jul-editor-children>{renderBlocks(block.children ?? [], depth + 1, registry, renderers, view)}</div>;
     }
     const body = content || children ? <>{content}{children}</> : undefined;
     const decorated = !!Renderer && !!spec?.decorated && !isVoid;
@@ -170,6 +187,7 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
     const rowspan = block.type === "tableCell" ? span(getProp(block, "rowspan", registry)) : undefined;
     const attrs = {
       ...blockWrapperAttrs(spec, block.props, () => block),
+      ...(list && { id: prefix + block.id, role: first ? "list" : "listitem", "aria-owns": owns?.join(" ") || undefined }),
       "data-jul-editor-block": "", "data-id": block.id, "data-type": block.type,
       "data-jul-editor-depth": depth, "data-jul-editor-level": level,
       "data-jul-editor-index": block.type === "orderedListItem" ? ordered : undefined,
@@ -201,12 +219,21 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
   });
 }
 
-/** Read-only saved-document renderer; no editor instance or browser DOM APIs. */
-export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderers, locale = "en", className }: EditorViewProps): ReactNode {
-  const registry = blocks?.length || inlines?.length || marks?.length
+/** Read-only saved-document renderer; no editor instance required. */
+export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderers, locale = "en", labels: overrides, highlighter, className }: EditorViewProps): ReactNode {
+  const prefix = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const registry = useMemo(() => blocks?.length || inlines?.length || marks?.length
     ? createRegistry({ blocks: [...coreBlocks, ...(blocks ?? [])], inlines: [...coreInlines, ...(inlines ?? [])], marks: [...coreMarks, ...(marks ?? [])] })
-    : coreRegistry;
-  const labels = useMemo(() => resolveLabels(locale, undefined), [locale]);
+    : coreRegistry, [blocks, inlines, marks]);
+  useEffect(() => {
+    if (!highlighter || !root.current) return;
+    const state = { store: fromDoc(doc, registry), selection: null };
+    const controller = createHighlightController({ root: root.current, registry, getState: () => state, isComposing: () => false });
+    controller.setHighlighter(highlighter);
+    return () => controller.destroy();
+  }, [doc, registry, highlighter]);
+  const labels = useMemo(() => resolveLabels(locale, overrides), [locale, overrides]);
   // Registered during render, before the first mention reads its text, so no stored name shows. Never on a server (see MentionRun).
   const registeredKinds = useRef<ViewMentionKind[] | undefined>(undefined);
   if (typeof document !== "undefined" && registeredKinds.current !== mentionKinds) {
@@ -216,7 +243,7 @@ export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderer
   return <LabelsContext.Provider value={labels}>
     <ReadOnlyContext.Provider value={true}>
       <ViewMentionKindsContext.Provider value={mentionKinds}>
-        <div data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, locale)}</div>
+        <div ref={root} data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, { locale, prefix, labels })}</div>
       </ViewMentionKindsContext.Provider>
     </ReadOnlyContext.Provider>
   </LabelsContext.Provider>;

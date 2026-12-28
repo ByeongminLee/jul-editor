@@ -15,8 +15,9 @@ import { collectSlashItems, filterSlashItems, localizeSlashItems, mergeSlashItem
 import type { SlashItem } from "./slash-items.js";
 import { canInsertSlashItem, selectSlashItem } from "./slash-select.js";
 
-export interface SlashMenuRenderArgs {
-  items: SlashItem[];
+/** Render arguments preserve custom fields on supplied items. */
+export interface SlashMenuRenderArgs<T extends SlashItem = SlashItem> {
+  items: T[];
   activeIndex: number;
   loading: boolean;
   rect: DOMRect | null;
@@ -24,7 +25,8 @@ export interface SlashMenuRenderArgs {
   getOptionProps: UseSuggestionResult<SlashItem>["getOptionProps"];
 }
 
-export interface SlashMenuProps {
+/** Pass an item array to infer the render callback's item type. */
+export interface SlashMenuProps<T extends SlashItem = SlashItem> {
   className?: string | SuggestionMenuClassNames;
   /** Extra items layered on top of the registry-collected list (built-ins +
    * any `BlockSpec.slash`) -- an item here whose `type` matches one already
@@ -37,13 +39,14 @@ export interface SlashMenuProps {
   /** Final list after built-ins and plugin items are collected. Supply an
    * array to replace all entries, or a function to filter, reorder, relabel,
    * and append them while preserving their existing create callbacks. */
-  items?: SlashItem[] | ((defaults: SlashItem[]) => SlashItem[]);
+  items?: T[] | ((defaults: SlashItem[]) => T[]);
   /** Opens only when "/" starts the line (default). `false` also opens it
    * after a space or an opening bracket inside a line. */
   startOfLine?: boolean;
-  children?: (args: SlashMenuRenderArgs) => ReactNode;
+  children?: (args: SlashMenuRenderArgs<T>) => ReactNode;
 }
 
+export function SlashMenu<T extends SlashItem = SlashItem>(props: SlashMenuProps<T>): ReactNode;
 export function SlashMenu({ className, extraItems, items: configureItems, startOfLine = true, children }: SlashMenuProps): ReactNode {
   const ctx = useEditorContext("Editor.SlashMenu");
   const registry = ctx.registry;

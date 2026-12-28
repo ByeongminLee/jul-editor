@@ -100,7 +100,7 @@ describe("slashItems", () => {
     expect(chart.title).toBe(KO_LABELS.slashChart);
     expect(chart.create).toBe(plugin.create);
     const workspace = localizeSlashItems([{ id: "codeWorkspace", type: "codeWorkspace", title: "Code Workspace", keywords: [], labelKey: "slashCodeWorkspace" }], KO_LABELS);
-    expect(workspace[0]!.title).toBe("코드 워크스페이스");
+    expect(workspace[0]!.title).toBe("코드 작업 공간");
     // An unknown key leaves the title alone.
     expect(localizeSlashItems([{ ...plugin, labelKey: "nope" }], KO_LABELS)[0]!.title).toBe("Chart");
   });

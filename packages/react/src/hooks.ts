@@ -23,11 +23,7 @@ export function useEditor(): CoreEditor | null {
 
 export function useEditorState<T>(selector: (state: EditorState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
   const ctx = useEditorContext("useEditorState");
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
-  const isEqualRef = useRef(isEqual);
-  isEqualRef.current = isEqual;
-  const cacheRef = useRef<{ input: EditorState; version: number; output: T } | null>(null);
+  const cacheRef = useRef<{ selector: typeof selector; input: EditorState; version: number; output: T } | null>(null);
 
   // Keyed on the shim's version too: a stored-mark change (Bold toggled at a
   // collapsed caret) notifies without a new EditorState, and selectors that
@@ -36,15 +32,12 @@ export function useEditorState<T>(selector: (state: EditorState) => T, isEqual: 
     const state = ctx.store.getSnapshot();
     const version = ctx.store.getVersion();
     const cache = cacheRef.current;
-    if (cache && cache.input === state && cache.version === version) return cache.output;
-    const output = selectorRef.current(state);
-    if (cache && isEqualRef.current(cache.output, output)) {
-      cacheRef.current = { input: state, version, output: cache.output };
-      return cache.output;
-    }
-    cacheRef.current = { input: state, version, output };
+    if (cache && cache.selector === selector && cache.input === state && cache.version === version) return cache.output;
+    const selected = selector(state);
+    const output = cache && isEqual(cache.output, selected) ? cache.output : selected;
+    cacheRef.current = { selector, input: state, version, output };
     return output;
-  }, [ctx]);
+  }, [ctx, selector, isEqual]);
 
   return useSyncExternalStore(ctx.store.subscribe, getSnapshot, getSnapshot);
 }
@@ -53,6 +46,10 @@ const NOOP_COMMANDS: CoreEditor["commands"] = {
   undo() {},
   redo() {},
   toggleMark() {},
+  setMark() {},
+  unsetMark() {},
+  setTextAlign() {},
+  setLink() {},
   setBlockType() {},
   insertBlock() {},
   indent() {},

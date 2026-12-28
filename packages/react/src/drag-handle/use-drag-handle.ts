@@ -28,6 +28,10 @@ export type { DropTarget, MoveBlockPlacement } from "./drop-target.js";
 /** How far left of the text the fixed handle's gutter reaches. */
 const HANDLE_GUTTER_PX = 64;
 
+function menuOpen(handle: HTMLElement | null): boolean {
+  return handle?.getAttribute("aria-expanded") === "true";
+}
+
 interface DragState {
   mode: "pointer" | "keyboard";
   /** Doc-order ids being moved together (a multi-block selection drags as a
@@ -45,7 +49,7 @@ interface DragState {
 export interface DragHandleProps {
   tabIndex: 0;
   role: "button";
-  "aria-roledescription": "drag handle";
+  "aria-roledescription": string;
   "aria-pressed": boolean;
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
@@ -138,11 +142,15 @@ export function useDragHandle(): UseDragHandleResult {
   const dragRef = useRef(dragState);
   dragRef.current = dragState;
 
-  const candidateBlockId = dragState ? dragState.ids[0]! : controlsVisible ? (hover?.id ?? selectedBlock.id) : null;
-  const candidateRect = candidateBlockId ? (editor?.getBlockRect(candidateBlockId) ?? null) : null;
-  const rect = candidateRect && (dragState || blockHandleIsVisible(candidateRect, rootRef.current)) ? candidateRect : null;
+  const handleElRef = useRef<HTMLElement | null>(null);
+  const blockIdRef = useRef<string | null>(null);
+  const expanded = menuOpen(handleElRef.current);
+  const visibleId = controlsVisible ? (hover?.id ?? selectedBlock.id) : null;
+  const candidateBlockId = dragState?.ids[0] ?? (expanded ? blockIdRef.current : visibleId);
+  const exists = useEditorState(state => !!candidateBlockId && state.store.records.has(candidateBlockId));
+  const candidateRect = candidateBlockId && exists ? (editor?.getBlockRect(candidateBlockId) ?? null) : null;
+  const rect = candidateRect && (dragState || expanded || blockHandleIsVisible(candidateRect, rootRef.current)) ? candidateRect : null;
   const blockId = rect ? candidateBlockId : null;
-  const blockIdRef = useRef(blockId);
   blockIdRef.current = blockId;
 
   const labels = useContext(LabelsContext);
@@ -171,7 +179,7 @@ export function useDragHandle(): UseDragHandleResult {
       raf = requestAnimationFrame(() => {
         raf = 0;
         const ed = editorRef.current;
-        if (!ed) return;
+        if (!ed || menuOpen(handleElRef.current)) return;
         const hit = ed.getBlockAtPoint(e.clientX, e.clientY);
         if (hit) {
           hasEnteredEditorRef.current = true;
@@ -182,7 +190,7 @@ export function useDragHandle(): UseDragHandleResult {
     }
     const isHandle = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest("[data-jul-editor-drag-handle]");
     function onDocumentMove(e: PointerEvent): void {
-      if (dragRef.current || !hasEnteredEditorRef.current || frame.contains(e.target as Node) || isHandle(e.target)) return;
+      if (dragRef.current || menuOpen(handleElRef.current) || !hasEnteredEditorRef.current || frame.contains(e.target as Node) || isHandle(e.target)) return;
       const bounds = root!.getBoundingClientRect();
       // A short gutter connects block text to its fixed handle; pointerleave
       // on the editable root itself would dismiss the handle mid-transit.
@@ -192,7 +200,7 @@ export function useDragHandle(): UseDragHandleResult {
       setControlsVisible(false);
     }
     function onFocusOrDown(e: Event): void {
-      if (dragRef.current) return;
+      if (dragRef.current || menuOpen(handleElRef.current)) return;
       const inside = frame.contains(e.target as Node) || isHandle(e.target);
       if (inside) hasEnteredEditorRef.current = true;
       if (!hasEnteredEditorRef.current) return;
@@ -204,7 +212,7 @@ export function useDragHandle(): UseDragHandleResult {
     }
     function onViewportChange(): void {
       setViewportVersion((version) => version + 1);
-      if (!dragRef.current) setHover(null);
+      if (!dragRef.current && !menuOpen(handleElRef.current)) setHover(null);
     }
     root.addEventListener("pointermove", onMove);
     document.addEventListener("pointermove", onDocumentMove);
@@ -227,23 +235,29 @@ export function useDragHandle(): UseDragHandleResult {
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const ed = editorRef.current;
     const id = blockIdRef.current;
-    if (!ed || !id) return;
+    if (!ed || !id || e.button !== 0 || menuOpen(e.currentTarget)) return;
     e.preventDefault();
     const el = e.currentTarget;
     const pointerId = e.pointerId;
-    el.setPointerCapture(pointerId);
+    el.setPointerCapture?.(pointerId);
     el.focus();
 
     const sel = ed.getState().selection;
     const ids = sel?.type === "block" && sel.ids.includes(id) ? orderIdsByDoc(ed.getState().store, sel.ids) : [id];
-    const next: DragState = { mode: "pointer", ids, dropTarget: null, steps: 0 };
-    dragRef.current = next;
-    setDragState(next);
-    setAnnouncement(ids.length > 1 ? labels.dragPickedUpMultiple.replace("{count}", String(ids.length)) : labels.dragPickedUp);
+    const { clientX, clientY } = e;
+    let started = false;
 
     function onMove(ev: PointerEvent): void {
       const current = editorRef.current;
       if (!current) return;
+      if (!started) {
+        if (Math.hypot(ev.clientX - clientX, ev.clientY - clientY) < 4) return;
+        started = true;
+        const initial: DragState = { mode: "pointer", ids, dropTarget: null, steps: 0 };
+        dragRef.current = initial;
+        setDragState(initial);
+        setAnnouncement(ids.length > 1 ? labels.dragPickedUpMultiple.replace("{count}", String(ids.length)) : labels.dragPickedUp);
+      }
       const store = current.getState().store;
       // Below the last block (inside the root's padding or past its bottom edge, within the text and its handle gutter)
       // the drop goes to the end of the document.
@@ -272,7 +286,8 @@ export function useDragHandle(): UseDragHandleResult {
     function finish(commit: boolean): void {
       if (pointerCleanupRef.current === detach) pointerCleanupRef.current = null;
       detach();
-      if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+      if (el.hasPointerCapture?.(pointerId)) el.releasePointerCapture(pointerId);
+      if (!started) return;
       const finalTarget = dragRef.current?.dropTarget ?? null;
       dragRef.current = null;
       setDragState(null);
@@ -323,6 +338,7 @@ export function useDragHandle(): UseDragHandleResult {
     const ed = editorRef.current;
     const current = dragRef.current;
 
+    if (!current && menuOpen(e.currentTarget)) return;
     if (e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       if (current?.mode === "keyboard") {
@@ -384,7 +400,6 @@ export function useDragHandle(): UseDragHandleResult {
   // replacement is a new element, so focus (and the Space/Arrow flow) would be lost; remember that the focused handle
   // went away mid keyboard move and focus the next handle that mounts.
   const refocusRef = useRef(false);
-  const handleElRef = useRef<HTMLElement | null>(null);
   const handleRef = useCallback((el: HTMLElement | null) => {
     const prev = handleElRef.current;
     if (!el) {
@@ -405,7 +420,7 @@ export function useDragHandle(): UseDragHandleResult {
     (): DragHandleProps => ({
       tabIndex: 0,
       role: "button",
-      "aria-roledescription": "drag handle",
+      "aria-roledescription": labels.dragHandle ?? "drag handle",
       "aria-pressed": dragState !== null,
       onPointerDown,
       onKeyDown,
@@ -413,7 +428,7 @@ export function useDragHandle(): UseDragHandleResult {
       "data-jul-editor-keep-selection": "",
       "data-jul-editor-drag-handle": "",
     }),
-    [dragState, onPointerDown, onKeyDown, handleRef],
+    [dragState, onPointerDown, onKeyDown, handleRef, labels.dragHandle],
   );
 
   const dropTarget = dragState?.dropTarget ?? null;

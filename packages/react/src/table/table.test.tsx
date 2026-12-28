@@ -274,6 +274,26 @@ describe("useTableGridPicker", () => {
     );
   }
 
+  it.each(["Enter", " "])("moves focus and inserts with %s", key => {
+    render(<Editor defaultValue={docWithTable()}><Editor.Content /><Picker /><Probe /></Editor>);
+    const first = screen.getByTestId("cell-0-0");
+    expect(first.tabIndex).toBe(0);
+    fireEvent.mouseEnter(screen.getByTestId("cell-2-2"));
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    const target = screen.getByTestId("cell-1-1");
+    expect(document.activeElement).toBe(target);
+    expect(target.hasAttribute("data-active")).toBe(true);
+    fireEvent.keyDown(target, { key });
+    const inserted = testEditor().getDoc().blocks.find(b => b.type === "table" && b.id !== "t1");
+    expect(inserted?.children).toHaveLength(2);
+    expect(inserted?.children?.[0]?.children).toHaveLength(2);
+    delete (globalThis as { __testPicker?: unknown }).__testPicker;
+  });
+
   it("hovering a cell marks the rectangle up to it active, insert() creates a table sized by the hover", () => {
     render(
       <Editor defaultValue={{ version: 1, blocks: [{ id: "p1", type: "paragraph", props: {}, content: [] }] }}>
@@ -354,4 +374,32 @@ describe("useTableHover", () => {
 
     delete (globalThis as { __testHover?: unknown }).__testHover;
   });
+});
+
+it("enables merge only for a complete multi-cell rectangle", () => {
+  render(<Editor defaultValue={doc3x3()}><Editor.Content /><MergeCells /><Probe /></Editor>);
+  const merge = screen.getByRole("button") as HTMLButtonElement;
+  const select = (focus: [number, number]) => act(() => testEditor().update(tx =>
+    tx.setSelection({ type: "cells", tableId: "t1", anchor: [0, 0], focus })));
+  select([0, 0]);
+  expect(merge.disabled).toBe(true);
+  select([1, 1]);
+  expect(merge.disabled).toBe(false);
+  fireEvent.click(merge);
+  select([1, 1]);
+  expect(merge.disabled).toBe(true);
+  select([0, 2]);
+  expect(merge.disabled).toBe(true);
+});
+
+it("disables standalone table actions and names icon buttons", () => {
+  const tree = (readOnly: boolean) => <Editor defaultValue={doc3x3()} locale="ko" readOnly={readOnly}>
+    <Editor.Content /><Probe /><InsertTable disabled={false} /><MergeCells />
+    <AddRowAfter asChild><button><svg /></button></AddRowAfter><ToggleHeaderRow aria-label="Header" />
+  </Editor>;
+  const view = render(tree(false));
+  act(() => testEditor().update(tx => tx.setSelection({ type: "cells", tableId: "t1", anchor: [0, 0], focus: [1, 1] })));
+  view.rerender(tree(true));
+  expect(screen.getAllByRole("button").every(b => b.matches(":disabled"))).toBe(true);
+  for (const name of ["표", "셀 병합", "아래에 행 추가", "Header"]) screen.getByRole("button", { name });
 });

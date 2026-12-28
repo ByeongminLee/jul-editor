@@ -290,3 +290,25 @@ describe("MentionChip", () => {
     expect(screen.getByText("2026-12-24")).toBeDefined();
   });
 });
+
+it("reports partial failures and retries on reopen", async () => {
+  vi.useFakeTimers();
+  const kinds = sixKinds().slice(0, 2);
+  vi.mocked(kinds[0]!.search).mockRejectedValueOnce(new Error("offline"));
+  const { getByText } = render(<EditorContext.Provider value={FAKE_CTX}>
+    <MentionMenu kinds={kinds}>{({ items, failedKinds }) => <span>{items.length}/{failedKinds?.join()}</span>}</MentionMenu>
+  </EditorContext.Provider>);
+  act(() => openWith());
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  const first = document.querySelector("span")?.textContent;
+  act(() => captured!.onUpdate({ open: false, query: "", range: null, rect: null }));
+  act(() => openWith());
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(kinds[0]!.search).toHaveBeenCalledTimes(2);
+  expect(first).toBe("1/person");
+  getByText("2/");
+  act(() => { press("Tab"); });
+  getByText("2/");
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  getByText("1/");
+});

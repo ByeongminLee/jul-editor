@@ -11,9 +11,9 @@
 // part of the doc model/EditorState, so it needs its own
 // useSyncExternalStore subscription separate from the doc.
 
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
-import { sanitizeUrl } from "@jul-editor/core";
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { sanitizeImageSource } from "@jul-editor/core";
 import type { BundledViewProps } from "../context.js";
 import { LabelsContext } from "../context.js";
 
@@ -21,7 +21,8 @@ const MIN_WIDTH_PX = 80;
 type ImageAlign = "left" | "center" | "right";
 type ResizeSide = "left" | "right";
 
-export function ImageView({ block, editor, selected, updateProps }: BundledViewProps): ReactNode {
+export function ImageView({ block, editor, selected, readOnly, updateProps }: BundledViewProps): ReactNode {
+  const editable = selected && !readOnly;
   const labels = useContext(LabelsContext);
   const blockId = block.id;
   const subscribe = useCallback((listener: () => void) => editor?.onUpload((id) => id === blockId && listener()) ?? (() => {}), [editor, blockId]);
@@ -31,7 +32,7 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
   const state = upload?.status ?? "ready";
   const stored = typeof block.props.src === "string" ? block.props.src : "";
   // The editor's model sanitizes src on every write; a saved doc in the read-only view has not been through it.
-  const src = editor ? (editor.getUploadPreview(blockId) ?? stored) : sanitizeUrl(stored, "image");
+  const src = editor ? (editor.getUploadPreview(blockId) ?? stored) : sanitizeImageSource(stored);
   const alt = typeof block.props.alt === "string" ? block.props.alt : "";
   const caption = typeof block.props.caption === "string" ? block.props.caption : "";
   const align: ImageAlign = block.props.align === "left" || block.props.align === "right" ? block.props.align : "center";
@@ -46,15 +47,35 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
   const dragRef = useRef<{ side: ResizeSide; startX: number; startWidth: number } | null>(null);
   const width: number | string | null = dragWidthPx ?? committedWidth;
 
+  const cancelResize = useCallback(() => {
+    dragRef.current = null;
+    setDragWidthPx(null);
+  }, []);
+  useEffect(() => {
+    if (!editable) cancelResize();
+  }, [editable, cancelResize]);
+
+  const startWidthOf = useCallback((handle: HTMLButtonElement) =>
+    typeof committedWidth === "number" ? committedWidth : handle.parentElement?.querySelector("img")?.getBoundingClientRect().width ?? MIN_WIDTH_PX,
+  [committedWidth]);
+
+  function onResizeKeyDown(side: ResizeSide, event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Escape") return cancelResize();
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const increase = (event.key === "ArrowRight") === (side === "right");
+    const step = event.shiftKey ? 32 : 8;
+    updateProps({ width: Math.max(MIN_WIDTH_PX, Math.round(startWidthOf(event.currentTarget)) + (increase ? step : -step)) });
+    event.currentTarget.focus({ preventScroll: true });
+  }
+
   const onResizePointerDown = useCallback(
     (side: ResizeSide) => (e: ReactPointerEvent<HTMLButtonElement>) => {
       e.preventDefault(); // a real <button> focuses itself on mousedown otherwise, stealing focus off the contenteditable root
-      const img = e.currentTarget.parentElement?.querySelector("img");
-      const startWidth = typeof committedWidth === "number" ? committedWidth : (img?.getBoundingClientRect().width ?? MIN_WIDTH_PX);
-      dragRef.current = { side, startX: e.clientX, startWidth };
+      dragRef.current = { side, startX: e.clientX, startWidth: startWidthOf(e.currentTarget) };
       e.currentTarget.setPointerCapture?.(e.pointerId);
     },
-    [committedWidth],
+    [startWidthOf],
   );
   const onResizePointerMove = useCallback((e: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current;
@@ -65,6 +86,7 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
   }, []);
   const onResizePointerUp = useCallback(
     (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (!dragRef.current) return;
       dragRef.current = null;
       e.currentTarget.releasePointerCapture?.(e.pointerId);
       if (dragWidthPx !== null) updateProps({ width: dragWidthPx });
@@ -76,12 +98,14 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
   return (
     <figure data-jul-editor-image data-state={state} data-align={align}>
       <img src={src || undefined} alt={alt} {...(width != null ? { width } : {})} data-jul-editor-width={width != null ? String(width) : undefined} />
-      {selected && (
+      {editable && (
         <>
           <button
             type="button"
             data-jul-editor-resize-handle="left"
             aria-label={labels.imageResizeLeft}
+            onKeyDown={event => onResizeKeyDown("left", event)}
+            onPointerCancel={cancelResize}
             onPointerDown={onResizePointerDown("left")}
             onPointerMove={onResizePointerMove}
             onPointerUp={onResizePointerUp}
@@ -90,6 +114,8 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
             type="button"
             data-jul-editor-resize-handle="right"
             aria-label={labels.imageResizeRight}
+            onKeyDown={event => onResizeKeyDown("right", event)}
+            onPointerCancel={cancelResize}
             onPointerDown={onResizePointerDown("right")}
             onPointerMove={onResizePointerMove}
             onPointerUp={onResizePointerUp}
@@ -134,9 +160,9 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
           />
         </>
       )}
-      {(selected || caption) && (
+      {(editable || caption) && (
         <figcaption>
-          {selected ? (
+          {editable ? (
             <input data-jul-editor-caption-input aria-label={labels.imageCaption} value={caption} placeholder={labels.imageCaptionPlaceholder} onChange={(e) => updateProps({ caption: e.target.value })} />
           ) : (
             caption
@@ -144,7 +170,7 @@ export function ImageView({ block, editor, selected, updateProps }: BundledViewP
         </figcaption>
       )}
       {(state === "queued" || state === "uploading") && <span role="status">{state === "queued" ? labels.imageUploadPending : labels.imageUploading}</span>}
-      {state === "error" && (
+      {!readOnly && state === "error" && (
         <button type="button" onClick={() => editor?.retryUpload(blockId)}>
           {labels.imageRetry}
         </button>

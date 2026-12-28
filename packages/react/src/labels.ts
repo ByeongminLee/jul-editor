@@ -112,6 +112,8 @@ export interface Labels {
   embedTitlePlaceholder: string;
 
   // ---- Drag handle announcements ----
+  /** Accessible description of the drag handle. */
+  dragHandle?: string;
   dragPickedUp: string;
   dragPickedUpMultiple: string;
   dragInstructions: string;
@@ -248,6 +250,7 @@ export const EN_LABELS: Labels = {
   embedTitle: "Embed title",
   embedTitlePlaceholder: "Add a title",
 
+  dragHandle: "drag handle",
   dragPickedUp: "Picked up block.",
   dragPickedUpMultiple: "Picked up {count} blocks.",
   dragInstructions: "Use arrow keys to move, space or enter to drop, escape to cancel.",
@@ -312,7 +315,7 @@ export const KO_LABELS: Labels = {
   slashChart: "차트",
   slashDiagram: "다이어그램",
   slashDataTable: "데이터 표",
-  slashCodeWorkspace: "코드 워크스페이스",
+  slashCodeWorkspace: "코드 작업 공간",
   slashMenuLabel: "블록 명령",
   slashNoResults: "결과 없음",
   slashLoading: "불러오는 중…",
@@ -381,15 +384,16 @@ export const KO_LABELS: Labels = {
   embedTitle: "임베드 제목",
   embedTitlePlaceholder: "제목 추가",
 
-  dragPickedUp: "블록을 선택했습니다.",
-  dragPickedUpMultiple: "블록 {count}개를 선택했습니다.",
+  dragHandle: "끌기 손잡이",
+  dragPickedUp: "블록을 선택했어요.",
+  dragPickedUpMultiple: "블록 {count}개를 선택했어요.",
   dragInstructions: "화살표 키로 이동하고, 스페이스 또는 엔터로 놓거나 이스케이프로 취소하세요.",
-  dragMoved: "블록을 이동했습니다.",
-  dragMovedMultiple: "블록 {count}개를 이동했습니다.",
-  dragCancelled: "이동을 취소했습니다.",
-  dragDropped: "블록을 놓았습니다.",
-  dragMovedStep: "{count}칸 이동했습니다.",
-  dragMovedSteps: "{count}칸 이동했습니다.",
+  dragMoved: "블록을 이동했어요.",
+  dragMovedMultiple: "블록 {count}개를 이동했어요.",
+  dragCancelled: "이동을 취소했어요.",
+  dragDropped: "블록을 놓았어요.",
+  dragMovedStep: "{count}칸 이동했어요.",
+  dragMovedSteps: "{count}칸 이동했어요.",
 
   tableInsertTable: "표",
   tableAddRowBefore: "위에 행 추가",
