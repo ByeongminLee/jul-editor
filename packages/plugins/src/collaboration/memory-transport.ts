@@ -32,6 +32,9 @@ export interface MemoryHub {
   idle(): Promise<void>;
   /** The embedded authority (server mode only). */
   readonly authority: ReturnType<typeof createAuthority> | null;
+  /** Test helper: act as if the server restarted with what it had persisted
+   * (server mode only). Drop and reconnect the members around it. */
+  restartAuthority(options: AuthorityOptions): void;
 }
 
 interface Member {
@@ -43,7 +46,7 @@ interface Member {
 
 export function createMemoryHub(options: MemoryHubOptions = {}): MemoryHub {
   const members = new Set<Member>();
-  const server = options.authority ? createAuthority(options.authority) : null;
+  let server = options.authority ? createAuthority(options.authority) : null;
   let pending = 0;
 
   function deliver(member: Member, message: CollabMessage): void {
@@ -68,7 +71,12 @@ export function createMemoryHub(options: MemoryHubOptions = {}): MemoryHub {
   }
 
   return {
-    authority: server,
+    get authority() {
+      return server;
+    },
+    restartAuthority(next) {
+      server = createAuthority(next);
+    },
     createTransport() {
       let handlers = new Set<(m: CollabMessage) => void>();
       let statusHandlers = new Set<(s: CollabTransportStatus) => void>();

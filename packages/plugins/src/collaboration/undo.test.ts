@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { docJson, room, text, type } from "./test-utils.js";
+import { docJson, docOf, para, room, text, type } from "./test-utils.js";
 import type { Peer } from "./test-utils.js";
 
 const live: Peer[] = [];
@@ -70,5 +70,65 @@ describe("remote ops and local undo history", () => {
     expect(text(a.editor, "b")).toBe("worldrrrrr");
     a.editor.commands.undo();
     expect(text(a.editor, "b")).toBe("worldrrrrr");
+  });
+
+  // Minimal form of convergence seed 7147. b's removal changed nothing on a's
+  // screen, so a's undo snapshot never heard of it, but it did hear of b's
+  // re-insert: the snapshot then held block "a" twice.
+  it("two people remove the same block, both undo: the block is back once", async () => {
+    const { hub, peers } = await room(["a", "b"]);
+    live.push(...peers);
+    const [a, b] = peers as [Peer, Peer];
+    a.editor.update((tx) => tx.removeBlock("a"));
+    b.editor.update((tx) => tx.removeBlock("a"));
+    await hub.idle();
+    b.editor.commands.undo();
+    await hub.idle();
+    a.editor.commands.undo();
+    await hub.idle();
+    for (const p of [a, b]) expect(p.editor.getState().store.rootIds).toEqual(["a", "b"]);
+    expect(docJson(a.editor)).toBe(docJson(b.editor));
+  });
+
+  it.each([0, 1])("two people remove the same block: one undo is enough to get it back (%i)", async (who) => {
+    const { hub, peers } = await room(["a", "b"]);
+    live.push(...peers);
+    for (const p of peers) p.editor.update((tx) => tx.removeBlock("a"));
+    await hub.idle();
+    peers[who]!.editor.commands.undo();
+    await hub.idle();
+    for (const p of peers) expect(p.editor.getState().store.rootIds).toEqual(["a", "b"]);
+  });
+
+  it.each(["remove", "undo"] as const)("a child moved out while its parent was removed is not duplicated by undoing the removal (%s)", async (when) => {
+    const doc = docOf({ ...para("p", "parent"), children: [para("c", "child")] }, para("z", "end"));
+    const { hub, peers } = await room(["a", "b"], undefined, doc);
+    live.push(...peers);
+    const [a, b] = peers as [Peer, Peer];
+    b.editor.update((tx) => tx.removeBlock("p"));
+    a.editor.update((tx) => tx.moveBlock("c", null, 2)); // a leads, so this is sequenced first
+    if (when === "undo") b.editor.commands.undo(); // b has not seen the move yet
+    await hub.idle();
+    if (when === "remove") b.editor.commands.undo();
+    await hub.idle();
+    for (const p of [a, b]) {
+      const { store } = p.editor.getState();
+      expect([...store.rootIds].sort()).toEqual(["c", "p", "z"]);
+      expect(store.records.get("p")!.childIds).toEqual([]);
+    }
+    expect(docJson(a.editor)).toBe(docJson(b.editor));
+  });
+
+  it("undoing my removal brings back the text and marks a collaborator added meanwhile", async () => {
+    const { hub, peers } = await room(["a", "b"]);
+    live.push(...peers);
+    const [a, b] = peers as [Peer, Peer];
+    b.editor.update((tx) => tx.removeBlock("a"));
+    type(a.editor, "a", 5, " there");
+    a.editor.update((tx) => tx.setMark("a", 0, 5, { type: "bold" }, true));
+    await hub.idle();
+    b.editor.commands.undo();
+    await hub.idle();
+    for (const p of [a, b]) expect(p.editor.getState().store.records.get("a")!.content).toEqual([{ type: "text", text: "hello", marks: [{ type: "bold" }] }, { type: "text", text: " there" }]);
   });
 });

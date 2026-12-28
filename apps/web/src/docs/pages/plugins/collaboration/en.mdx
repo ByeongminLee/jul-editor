@@ -74,7 +74,7 @@ socket.onmessage = (e) => {
 
 ## Limits
 
-- Offline edits are not merged. While not connected, local edits are not sent, and the room's snapshot replaces the local document on rejoin.
+- Offline edits are not merged. While not connected, local edits are not sent, and the room's snapshot replaces the local document on rejoin. `onOfflineOps` receives the edits that did not reach the document, so the host can reapply them.
 - Serverless leader election (BroadcastChannel, memory) is best effort and keeps nothing once all tabs close. Use a server authority in production.
 - Undo across remote edits to the same text region can land a few characters off.
 - Block and cell selections are not shared, only text carets and ranges.

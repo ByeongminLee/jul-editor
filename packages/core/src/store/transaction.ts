@@ -107,6 +107,11 @@ export interface Transaction {
    * non-empty paragraph straight into a void embed as one undo-safe step). */
   replaceBlock(id: string, block: Block): Transaction;
   replaceContent(id: string, from: number, to: number, inlines: NonNullable<Block["content"]>): Transaction;
+  /** Adds (`add: true`) or removes one mark on [from, to) of block `id`
+   * without touching its text. Unlike `toggleMark` the direction is explicit
+   * and no Selection is needed, so a server or a plugin can call it. Like every
+   * other method here, one `editor.update` is one undo step. */
+  setMark(id: string, from: number, to: number, mark: Mark, add: boolean): Transaction;
   insertText(point: Point, text: string, marks?: Mark[]): Transaction;
   deleteRange(selection: Selection): Transaction;
   /** Splits the block at `point` (see edits.ts's buildSplitBlockOps).
@@ -219,6 +224,10 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
     },
     replaceContent(id, from, to, inlines) {
       apply({ type: "replaceContent", id, from, to, inlines });
+      return tx;
+    },
+    setMark(id, from, to, mark, add) {
+      apply({ type: "setMark", id, from, to, mark, add });
       return tx;
     },
     insertText(point, text, marks) {

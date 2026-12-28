@@ -1,6 +1,6 @@
 // Runtime store types (store, selection and id rules).
 
-import type { Block, Json } from "../model";
+import type { Block, Json, Mark } from "../model";
 
 /** Normalized record form of a Block: children referenced by id (not embedded),
  * with an explicit parentId back-pointer. `childIds`/`parentId` replace Block's
@@ -54,4 +54,7 @@ export type Op =
    * embed). Only schema admission (does `block.type` fit the CURRENT
    * parent) is checked; a caller wanting content-loss protection should use
    * `setType` instead. */
-  | { type: "replaceBlock"; id: string; block: Block };
+  | { type: "replaceBlock"; id: string; block: Block }
+  /** Adds (`add: true`) or removes one mark on the text range [from,to) of
+   * block `id` without touching its text. Non-text inlines are left alone. */
+  | { type: "setMark"; id: string; from: number; to: number; mark: Mark; add: boolean };

@@ -4,8 +4,8 @@
 // only outbound path: undo/redo and programmatic edits are replicated exactly
 // like typing, and no core change is needed to observe ops.
 
-import { applyOp, contentLength, sliceContent } from "@jul-editor/core";
-import type { Block, BlockRecord, Inline, Json, Op, Registry, Store, TextInline } from "@jul-editor/core";
+import { applyOp, canonicalStringify, contentLength, sliceContent } from "@jul-editor/core";
+import type { Block, BlockRecord, Inline, Json, Mark, Op, Registry, Store, TextInline } from "@jul-editor/core";
 import type { WireOp } from "./types.js";
 
 /** `to` of a "delete everything after `from`" atom; JSON-safe (no Infinity). */
@@ -54,6 +54,7 @@ export function sameStore(a: Store, b: Store): boolean {
 interface Unit {
   c: string | null; // the UTF-16 unit, or null for a non-text inline
   k: string; // marks / inline identity
+  marks: readonly Mark[];
 }
 
 function toUnits(content: readonly Inline[] | undefined): Unit[] {
@@ -62,10 +63,33 @@ function toUnits(content: readonly Inline[] | undefined): Unit[] {
     if (inl.type === "text") {
       const t = inl as TextInline;
       const k = t.marks && t.marks.length ? JSON.stringify(t.marks) : "";
-      for (let i = 0; i < t.text.length; i++) out.push({ c: t.text[i]!, k });
-    } else out.push({ c: null, k: JSON.stringify(inl) });
+      for (let i = 0; i < t.text.length; i++) out.push({ c: t.text[i]!, k, marks: t.marks ?? [] });
+    } else out.push({ c: null, k: JSON.stringify(inl), marks: [] });
   }
   return out;
+}
+
+/** Same text, only marks changed: one setMark per maximal run that gains or
+ * loses a mark. Text is never deleted and reinserted for a mark change. */
+function markRuns(id: string, a: readonly Unit[], b: readonly Unit[]): WireOp[] {
+  const marks = new Map<string, Mark>();
+  for (const u of [...a, ...b]) for (const m of u.marks) marks.set(canonicalStringify(m), m);
+  const ops: WireOp[] = [];
+  for (const [key, mark] of marks) {
+    const has = (u: Unit) => u.marks.some((m) => canonicalStringify(m) === key);
+    for (const add of [true, false]) {
+      let start = -1;
+      for (let i = 0; i <= a.length; i++) {
+        const hit = i < a.length && a[i]!.c !== null && (add ? !has(a[i]!) && has(b[i]!) : has(a[i]!) && !has(b[i]!));
+        if (hit && start < 0) start = i;
+        if (!hit && start >= 0) {
+          ops.push({ type: "setMark", id, from: start, to: i, mark, add });
+          start = -1;
+        }
+      }
+    }
+  }
+  return ops;
 }
 
 /** Minimal common-prefix/suffix diff of two inline sequences as atoms. */
@@ -73,6 +97,7 @@ function diffContent(id: string, before: readonly Inline[] | undefined, after: r
   if (before === after || deepEqual(before ?? [], after ?? [])) return [];
   const a = toUnits(before);
   const b = toUnits(after);
+  if (a.length === b.length && a.every((u, i) => u.c === b[i]!.c && (u.c !== null || u.k === b[i]!.k))) return markRuns(id, a, b);
   let p = 0;
   const max = Math.min(a.length, b.length);
   while (p < max && a[p]!.c === b[p]!.c && a[p]!.k === b[p]!.k) p++;
@@ -221,18 +246,13 @@ function resolveIndex(store: Store, parentId: string | null, after: string | nul
   return j >= 0 ? j : list.length;
 }
 
-function subtreeIds(block: Block, out: string[] = []): string[] {
-  out.push(block.id);
-  for (const c of block.children ?? []) subtreeIds(c, out);
-  return out;
-}
-
 /** Wire op -> core Op against `store`, or null when it must be skipped
- * (an insert whose ids already exist: a duplicate delivery or a lost race). */
+ * (an insert of a block that already exists: a duplicate delivery or a lost
+ * race). A nested block that exists elsewhere is left out by the core op. */
 export function resolveWireOp(store: Store, op: WireOp): Op | null {
   switch (op.type) {
     case "insertBlock": {
-      if (subtreeIds(op.block).some((id) => store.records.has(id))) return null;
+      if (store.records.has(op.block.id)) return null;
       return { type: "insertBlock", parentId: op.parentId, index: resolveIndex(store, op.parentId, op.after, op.before), block: op.block };
     }
     case "moveBlock":

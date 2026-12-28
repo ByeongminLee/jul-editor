@@ -98,13 +98,24 @@ export function createHistory(cap = 200): History {
   let redoStack: StackEntry[] = [];
   let rebaseLog: RebaseItem[] = [];
 
+  /** Ids whose record differs between two versions of one snapshot. */
+  function noteChanges(from: Store, to: Store, into: Set<string>): void {
+    if (from === to) return;
+    for (const [id, rec] of to.records) if (from.records.get(id) !== rec) into.add(id);
+    for (const id of from.records.keys()) if (!to.records.has(id)) into.add(id);
+  }
+
   function catchUp(entry: StackEntry): void {
+    const { before, after } = entry;
     for (let i = entry.rebased; i < rebaseLog.length; i++) {
       const item = rebaseLog[i]!;
       entry.before = { ...entry.before, store: item.map(entry.before.store) };
       entry.after = { ...entry.after, store: item.map(entry.after.store) };
       for (const id of item.touchedIds) entry.changedIds.add(id);
     }
+    // a remote op can change a snapshot without changing the display (see applyRemote)
+    noteChanges(before.store, entry.before.store, entry.changedIds);
+    noteChanges(after.store, entry.after.store, entry.changedIds);
     entry.rebased = rebaseLog.length;
   }
 

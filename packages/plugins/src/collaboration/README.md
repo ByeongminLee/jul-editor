@@ -34,7 +34,7 @@ members of the room, in order, and report incoming messages. For `authority: "se
 backend must host `createAuthority({ registry, doc })` per room: forward received messages to
 `authority.handle(msg)`, broadcast the returned messages (`applied` to everyone, `snapshot`
 is addressed with `to`), relay `hello/welcome/presence/leave` to the other sockets, and
-persist `authority.snapshot()`. See the header of `websocket-transport.ts`.
+persist what "What the host persists" lists. See the header of `websocket-transport.ts`.
 
 ## Server hosts
 
@@ -42,6 +42,64 @@ A backend imports `@jul-editor/plugins/collaboration/server` instead of the main
 `createAuthority`, the wire apply/diff functions, the transform and `validateWireOps`, and never loads React.
 The authority refuses untrusted batches (unknown block, mark or inline types, unsafe `href`/`url`/`src`,
 and batches over the `limits` caps) by returning a snapshot to the sender.
+
+## Offline ops (`onOfflineOps`)
+
+Nothing a client could not deliver is dropped silently. `onOfflineOps(ops, info)` receives:
+
+| reason | when | ops |
+|---|---|---|
+| `offline` | a local edit while not connected, with no batch in flight | the edit |
+| `rejoin` | the snapshot after a reconnect replaces the document | the batch in flight if it was not sequenced, then everything edited after it |
+| `resync` | the snapshot after a gap or a refused batch replaces the document | same |
+| `disconnect` | the transport drops while edits are queued and none is in flight | the queue |
+| `destroy` | `client.destroy()` | whatever was still pending |
+
+The callback is not called when nothing is pending. `info` is `{ reason, inFlight, unsent, certain }`:
+the first `inFlight` ops were sent, the other `unsent` ones never were.
+
+**Lost acknowledgements.** When the connection drops with a batch in flight, the client cannot know whether
+the server has it. It holds that batch, and edits made after it, until the rejoin snapshot arrives. The
+snapshot says which of the client's batches were sequenced: an applied batch is dropped (it is in the
+document already), a missing one is handed over with `certain: true` and can be reapplied without
+duplicating anything. The authority also closes the numbers it answered about, so a late frame of the dead
+connection is ignored. `certain: false` means nobody could tell about the `inFlight` ops: the client
+was destroyed before the answer, or the authority restarted and has no batch number for this client.
+Held edits live in memory only, so call `client.destroy()` on `pagehide` if they must be saved.
+
+### What the host persists
+
+Save one row per `applied` message, before broadcasting it: `seq`, `origin` (the client id), `batch`, and
+`ops` from that message (not the ops as received: the authority rebases them and fixes generated ids).
+After a restart, rebuild the document up to `seq` and pass the highest batch per client:
+
+```ts
+// select client_id, max(batch) from page_ops where page_id = $1 group by client_id
+createAuthority({ registry, store, version: seq, sequenced: [["client-1", 42], ["client-2", 7]] });
+```
+
+- The row and the document must agree. A batch missing from the rebuilt document must be missing from
+  `sequenced` too, which one table for both gives for free.
+- `handle` can return an `applied` for a `sync-request` too (origin: the authority's id): the repair of a
+  document that concurrent edits left empty or with a broken table. Save and broadcast it like any other.
+- Rebuild with `fromDoc` and `applyWireOps` and pass `store`. Passing `doc` normalizes it, and a repair made
+  there gets ids that are not in your table.
+- When old rows are deleted, keep the newest row of each client, or accept `certain: false` for a client
+  that returns later.
+- `message.from` must be the client id bound to that connection. Server-made edits use an id of their own.
+
+Reapplying (after the room's snapshot has arrived): for each op, `resolveWireOp(editor.getState().store, op)`
+returns the core `Op` for the current document (or `null` when it no longer fits), and the
+matching `Transaction` method inside `editor.update` applies it as a normal, sent edit:
+`insertBlock`, `removeBlock`, `moveBlock`, `setProps`, `setType`, `replaceBlock`, `replaceContent`, `setMark`.
+Apply them in the order given. `convergence.test.ts` has a complete example (`reapply`).
+
+## Marks
+
+`setMark` adds or removes one mark on `[from, to)` of one block without deleting the text. A mark-only
+change is sent as `setMark`, never as delete and reinsert. Typing concurrent with a mark follows one rule
+for both arrival orders: text typed strictly inside the range takes the mark, text typed at either edge
+does not.
 
 ## How sync works
 
@@ -57,7 +115,9 @@ and batches over the `limits` caps) by returning a snapshot to the sender.
    caret mapped, DOM selection untouched unless focused.
 4. **Late joiners** send `sync-request`; the authority answers with a snapshot (doc + version).
 5. **Undo/redo** stay local: history snapshots are lazily rebased with the remote ops
-   (`history.rebase`), so undoing my edit does not revert a collaborator's.
+   (`history.rebase`), so undoing my edit does not revert a collaborator's. This includes remote ops that
+   change nothing on my screen, such as typing in a block I just deleted: undoing the delete shows that text.
+   If two people delete the same block, either one's undo brings it back, once.
 
 ### Guarantees
 
@@ -73,7 +133,7 @@ and batches over the `limits` caps) by returning a snapshot to the sender.
 
 - **Offline edits are not merged.** While `status !== "connected"` local edits are not
   sent; on (re)join the room's snapshot replaces the local document. A CRDT (Yjs) would
-  merge them; this design does not.
+  merge them; this design does not. Instead the unsent ops are handed to the host (below).
 - **Serverless leader election is best effort** (BroadcastChannel, memory): lowest client id
   among synced peers, heartbeat expiry after ~3.5 heartbeats, no persistence once all tabs close.
   A hand-off while a batch is in flight resends it; delivery is assumed reliable and ordered.

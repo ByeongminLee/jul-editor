@@ -3,7 +3,7 @@
 // See README.md for the protocol, convergence guarantees and limits.
 
 export { createCollaboration } from "./client.js";
-export type { CollabClient, CollabClientStats, CollaborationOptions } from "./client.js";
+export type { CollabClient, CollabClientStats, CollaborationOptions, OfflineOpsInfo, OfflineOpsReason } from "./client.js";
 export { createAuthority } from "./authority.js";
 export type { Authority, AuthorityOptions } from "./authority.js";
 export { createBroadcastChannelTransport } from "./broadcast-channel-transport.js";

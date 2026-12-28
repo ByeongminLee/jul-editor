@@ -44,6 +44,25 @@ export interface CollaborationOptions {
   /** Min gap between caret/selection broadcasts (default 50ms, 0 = immediate). */
   presenceThrottleMs?: number;
   now?: () => number;
+  /** Receives local ops the client could not deliver, instead of dropping them.
+   * Called only when there is something to hand over. See README "Offline edits". */
+  onOfflineOps?: (ops: WireOp[], info: OfflineOpsInfo) => void;
+}
+
+/** Why local ops were handed to `onOfflineOps`. */
+export type OfflineOpsReason = "disconnect" | "offline" | "rejoin" | "resync" | "destroy";
+
+export interface OfflineOpsInfo {
+  reason: OfflineOpsReason;
+  /** The first `inFlight` ops were sent but never acknowledged. */
+  inFlight: number;
+  /** The remaining ops were never sent (queued, or edited while the connection was down). */
+  unsent: number;
+  /** True: the authority confirmed that none of these ops is in the document, so
+   * reapplying them cannot duplicate anything. False: nobody could tell about
+   * the `inFlight` ones (destroyed before the answer, or the authority restarted
+   * without `AuthorityOptions.sequenced`), so check the document first. */
+  certain: boolean;
 }
 
 export interface CollabClientStats {
@@ -108,6 +127,8 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
   let inflight: { batch: number; ops: WireOp[] } | null = null;
   let buffer: WireOp[] = [];
   let nextBatch = 1;
+  // why a snapshot would replace pending edits: a new connection, or a gap/refused batch
+  let holdReason: "rejoin" | "resync" = "resync";
   // display store as of the last diff, so a local commit is diffed against it
   let lastStore: Store = editor.getState().store;
   let dirty = false;
@@ -142,6 +163,21 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
       .sort((a, b) => (a.clientId < b.clientId ? -1 : 1))
       .map(({ synced: _synced, ...p }) => p);
     notify();
+  }
+
+  /** Hands undelivered ops to the host (never called with nothing to hand over). */
+  function handOff(reason: OfflineOpsReason, inFlightOps: WireOp[], unsentOps: WireOp[], certain = inFlightOps.length === 0): void {
+    const ops = [...inFlightOps, ...unsentOps];
+    if (ops.length === 0 || !options.onOfflineOps) return;
+    options.onOfflineOps(ops, { reason, inFlight: inFlightOps.length, unsent: unsentOps.length, certain });
+  }
+
+  function takePending(): { inFlightOps: WireOp[]; unsentOps: WireOp[] } {
+    const inFlightOps = inflight ? inflight.ops : [];
+    const unsentOps = buffer;
+    inflight = null;
+    buffer = [];
+    return { inFlightOps, unsentOps };
   }
 
   function send(message: Outbound): void {
@@ -308,20 +344,29 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
     verify();
   }
 
+  /** Asks for a snapshot, naming my last batch so the answer says whether it was sequenced. */
+  function requestSnapshot(): void {
+    send({ t: "sync-request", batch: nextBatch - 1, ...(serverMode || !leaderId ? {} : { to: leaderId }) });
+  }
+
   function requestResync(): void {
     stats.resyncs += 1;
-    inflight = null;
-    buffer = [];
-    setStatus("syncing");
-    send({ t: "sync-request", ...(serverMode || !leaderId ? {} : { to: leaderId }) });
+    setStatus("syncing"); // pending edits stay put until the snapshot says what happened to the batch in flight
+    requestSnapshot();
   }
 
   function handleSnapshot(msg: Extract<CollabMessage, { t: "snapshot" }>): void {
+    // the answer to an older request, made before the batch now in flight was sent
+    if (status === "connected" && inflight && msg.settled !== undefined && msg.settled < inflight.batch) return;
     const next = fromDoc(normalizeDoc(msg.doc, registry), registry);
     confirmed = next;
     version = msg.version;
-    inflight = null;
-    buffer = [];
+    // the batch in flight is in the snapshot already when only its ack was lost
+    if (inflight && msg.sequenced !== undefined && msg.sequenced >= inflight.batch) inflight = null;
+    nextBatch = Math.max(nextBatch, (msg.settled ?? 0) + 1); // a reused clientId continues its numbering
+    const { inFlightOps, unsentOps } = takePending();
+    handOff(holdReason, inFlightOps, unsentOps, inFlightOps.length === 0 || msg.sequenced !== undefined);
+    holdReason = "resync";
     applyToDisplay(diffStores(editor.getState().store, next));
     lastStore = editor.getState().store;
     dirty = true;
@@ -341,6 +386,7 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
       confirmed = editor.getState().store; // the room's document is whatever the first member opened
       lastStore = confirmed;
       version = 0;
+      takePending(); // edits still held from before a drop are part of that document
     }
     authority = createAuthority({ registry, store: confirmed, version, id: clientId });
     leaderId = clientId;
@@ -371,7 +417,7 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
     if (welcomeLeader) {
       leaderId = welcomeLeader;
       setStatus("syncing");
-      send({ t: "sync-request", to: leaderId });
+      requestSnapshot();
       return;
     }
     // nobody has a leader yet: every known peer is a fellow joiner, lowest id leads
@@ -387,13 +433,12 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
     welcomeLeader = null;
     authority = null;
     leaderId = null;
-    inflight = null;
-    buffer = [];
+    holdReason = "rejoin";
     setStatus("connecting");
     send({ t: "hello", user });
     if (serverMode) {
       setStatus("syncing");
-      send({ t: "sync-request" });
+      requestSnapshot();
     } else {
       joinTimer = setTimeout(decideRole, joinTimeoutMs);
     }
@@ -437,19 +482,14 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
         if (leaderTimer) clearTimeout(leaderTimer);
         if (status !== "connected") {
           setStatus("syncing");
-          send({ t: "sync-request", to: msg.from });
+          requestSnapshot();
         } else if (msg.version > version) requestResync();
         else sendInflight(); // resend what the previous leader may never have sequenced
-        break;
-      case "sync-request":
-        if (authority) {
-          const { version: v, doc } = authority.snapshot();
-          send({ t: "snapshot", to: msg.from, version: v, doc });
-        }
         break;
       case "snapshot":
         handleSnapshot(msg);
         break;
+      case "sync-request":
       case "ops":
         if (!authority) break;
         for (const out of authority.handle(msg)) {
@@ -488,6 +528,8 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
       const ops = diffStores(lastStore, state.store);
       lastStore = state.store;
       if (ops.length > 0 && status === "connected") submitLocal(ops);
+      else if (inflight) buffer.push(...ops); // made on top of a batch whose fate is unknown: handed over together, in order
+      else handOff("offline", [], ops);
     }
     schedulePresence();
   }
@@ -499,6 +541,9 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
     if (s === "disconnected") {
       setStatus("disconnected");
       authority = null;
+      // a batch in flight may have been sequenced with only its ack lost: the
+      // rejoin snapshot tells, so it is held (with the edits after it) until then
+      if (!inflight) handOff("disconnect", [], takePending().unsentOps);
     } else if (status === "disconnected") {
       join(); // a fresh join: offline edits are replaced by the room's state (README: limits)
     }
@@ -536,6 +581,8 @@ export function createCollaboration(editor: Editor, options: CollaborationOption
       if (destroyed) return;
       if (status === "connected" || status === "syncing") send({ t: "leave" });
       destroyed = true;
+      const { inFlightOps, unsentOps } = takePending();
+      handOff("destroy", inFlightOps, unsentOps);
       offChange();
       offMessages();
       offStatus?.();

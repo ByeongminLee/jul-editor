@@ -14,6 +14,7 @@
 //       // 1. relay presence/hello/welcome/leave to the OTHER sockets of the room
 //       // 2. let the authority sequence "ops" and answer "sync-request":
 //       for (const out of room.authority.handle(msg)) {
+//         if (out.t === "applied") await saveBatch(doc, out); // before anyone sees it, see README
 //         const frame = JSON.stringify(out);
 //         // "applied" goes to EVERY socket (the sender uses it as its ack);
 //         // "snapshot" has `to`: broadcast it, clients drop messages not for them

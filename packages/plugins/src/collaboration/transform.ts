@@ -14,8 +14,8 @@
 // the op the authority sequenced first wins (its insert lands first, its
 // last-write-wins property survives).
 
-import { contentLength } from "@jul-editor/core";
-import type { Point, Selection } from "@jul-editor/core";
+import { canonicalStringify, contentLength } from "@jul-editor/core";
+import type { Inline, Mark, Point, Selection, TextInline } from "@jul-editor/core";
 import type { WireOp } from "./types.js";
 
 type ContentOp = Extract<WireOp, { type: "replaceContent" }>;
@@ -59,11 +59,64 @@ function itText(a: ContentOp, b: ContentOp, aWins: boolean): WireOp[] {
   return [{ ...a, from: start, to: start + remaining }];
 }
 
+type MarkOp = Extract<WireOp, { type: "setMark" }>;
+const isMark = (op: WireOp): op is MarkOp => op.type === "setMark";
+const keyOf = (m: Mark): string => canonicalStringify(m);
+
+/** Rewrites setMark `m` over a concurrent text atom `t` (same block). Typing
+ * strictly INSIDE the range is covered by it (the range grows over the text),
+ * typing at either edge is not. A pure delete shrinks the range to what is left. */
+function itMarkOverText(m: MarkOp, t: ContentOp): WireOp[] {
+  if (isInsert(t)) {
+    const p = t.from;
+    const len = lenOf(t);
+    if (p <= m.from) return [{ ...m, from: m.from + len, to: m.to + len }];
+    if (p >= m.to) return [m];
+    return [{ ...m, to: m.to + len }];
+  }
+  const removed = t.to - t.from;
+  const map = (o: number) => (o <= t.from ? o : o >= t.to ? o - removed : t.from);
+  const from = map(m.from);
+  const to = map(m.to);
+  return from < to ? [{ ...m, from, to }] : [];
+}
+
+/** Rewrites text atom `t` over a concurrent setMark `m`: text typed strictly
+ * inside the range takes the mark (or loses it for a remove), edge text does not. */
+function itTextOverMark(t: ContentOp, m: MarkOp): WireOp[] {
+  if (!isInsert(t) || !(m.from < t.from && t.from < m.to)) return [t];
+  const key = keyOf(m.mark);
+  const inlines = t.inlines.map((inl: Inline): Inline => {
+    if (inl.type !== "text") return inl;
+    const run = inl as TextInline;
+    const kept = (run.marks ?? []).filter((x) => keyOf(x) !== key);
+    const marks = m.add ? [...kept, m.mark] : kept;
+    return marks.length ? { type: "text", text: run.text, marks } : { type: "text", text: run.text };
+  });
+  return [{ ...t, inlines }];
+}
+
+/** Two setMarks of the same mark on the same block: the one that loses cuts its
+ * overlap with the other, so the later-sequenced one decides every character. */
+function itMarkOverMark(x: MarkOp, y: MarkOp): WireOp[] {
+  const pieces: MarkOp[] = [];
+  if (x.from < Math.min(x.to, y.from)) pieces.push({ ...x, to: Math.min(x.to, y.from) });
+  if (Math.max(x.from, y.to) < x.to) pieces.push({ ...x, from: Math.max(x.from, y.to) });
+  return pieces;
+}
+
 /** Rewrites `x` over concurrent `y`; returns 0..n ops. Non-text ops commute
  * (id addressing) except for the last-write-wins and "target replaced" rules. */
 export function it(x: WireOp, y: WireOp, xWins: boolean): WireOp[] {
+  if (isMark(x) && "id" in y && x.id === y.id) {
+    if (isContent(y)) return itMarkOverText(x, y);
+    if (isMark(y)) return xWins && keyOf(x.mark) === keyOf(y.mark) ? itMarkOverMark(x, y) : [x];
+    if (y.type === "replaceBlock") return [];
+    return [x];
+  }
   if (isContent(x)) {
     if (isContent(y) && x.id === y.id) return itText(x, y, xWins);
+    if (isMark(y) && x.id === y.id) return itTextOverMark(x, y);
     // the block's whole content was swapped under the edit: the edit's offsets
     // mean nothing any more, whichever order they were sequenced in
     if (y.type === "replaceBlock" && y.id === x.id) return [];

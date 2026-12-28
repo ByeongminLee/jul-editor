@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { coreRegistry, fromDoc, normalizeDoc } from "@jul-editor/core";
+import { coreRegistry, fromDoc, normalizeDoc, toDoc } from "@jul-editor/core";
 import { describe, expect, it } from "vitest";
 import * as server from "./server.js";
 import { createAuthority } from "./server.js";
@@ -76,5 +76,43 @@ describe("createAuthority refuses untrusted ops", () => {
     const a = createAuthority({ registry, limits: { maxOps: 1 }, store });
     const two: WireOp[] = [{ type: "removeBlock", id: "x" }, { type: "removeBlock", id: "y" }];
     expect(a.submit("bob", 0, 1, two)).toBeNull();
+  });
+});
+
+describe("sequenced ops carry the ids the authority stored", () => {
+  const doc = { version: 1, blocks: [{ id: "root", type: "paragraph", props: {}, content: [] }, { id: "t", type: "paragraph", props: {}, content: [] }] };
+  const cell = (id: string) => ({ id, type: "tableCell", props: {}, content: [] });
+
+  it.each<[string, WireOp]>([
+    [
+      "insertBlock of a table with a missing cell",
+      { type: "insertBlock", parentId: null, after: "root", before: null, block: { id: "tab", type: "table", props: {}, children: [{ id: "r1", type: "tableRow", props: {}, children: [cell("c1"), cell("c2")] }, { id: "r2", type: "tableRow", props: {}, children: [cell("c3")] }] } },
+    ],
+    ["replaceBlock with a child id that is taken", { type: "replaceBlock", id: "t", block: { id: "t", type: "paragraph", props: {}, content: [], children: [{ id: "root", type: "paragraph", props: {}, content: [] }] } }],
+  ])("%s replays to the same ids", (_name, op) => {
+    const a = createAuthority({ registry: coreRegistry, doc });
+    const applied = a.submit("ai", 0, 1, [op])!;
+    const replay = server.applyWireOps(fromDoc(normalizeDoc(doc, coreRegistry), coreRegistry), applied.ops, coreRegistry).store;
+    expect(replay.records.size).toBeGreaterThan(2);
+    expect(toDoc(replay)).toEqual(a.snapshot().doc);
+  });
+
+  it.each<[string, WireOp]>([
+    ["insertBlock", { type: "insertBlock", parentId: null, after: null, before: null, block: { id: "x", type: "paragraph", props: {}, children: [{ id: "x", type: "paragraph", props: {} }] } }],
+    ["replaceBlock", { type: "replaceBlock", id: "root", block: { id: "y", type: "paragraph", props: {}, children: [{ id: "root", type: "paragraph", props: {} }] } }],
+  ])("refuses a %s payload that holds one id twice", (_name, op) => {
+    expect(server.validateWireOps([op], { registry: coreRegistry })).toMatchObject({ ok: false, error: { code: "malformed" } });
+  });
+
+  it("sequences the repair of an emptied document before anyone gets a snapshot of it", () => {
+    const a = createAuthority({ registry: coreRegistry, doc });
+    a.submit("x", 0, 1, [{ type: "removeBlock", id: "root" }]);
+    a.submit("y", 0, 1, [{ type: "removeBlock", id: "t" }]);
+    const [repair, snap] = a.handle({ from: "z", t: "sync-request" }) as [CollabMessage, Extract<CollabMessage, { t: "snapshot" }>];
+    expect(repair).toMatchObject({ t: "applied", seq: 3, ops: [{ type: "insertBlock" }] });
+    expect(snap).toMatchObject({ t: "snapshot", to: "z", version: 3 });
+    expect(snap.doc.blocks).toHaveLength(1);
+    expect(normalizeDoc(snap.doc, coreRegistry)).toEqual(snap.doc); // the receiver has nothing left to invent
+    expect(a.handle({ from: "z", t: "sync-request" })).toHaveLength(1);
   });
 });

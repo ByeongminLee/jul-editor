@@ -750,14 +750,26 @@ export function createEditor(options: CreateEditorOptions): Editor {
       const before = state;
       let store: Store = before.store;
       const changedIds = new Set<string>();
+      // Undo snapshots can still hold a block the display no longer has (I
+      // deleted it), so an op that changes nothing on screen still has to reach
+      // them: otherwise undoing my delete drops the text a collaborator typed
+      // into the block, or restores a child they had moved out of it. The one
+      // exception is a removal of a block that is already gone: when two people
+      // delete the same block, either one's undo must still bring it back. Such
+      // a snapshot then still holds the block when a later remote op puts it
+      // back, so replaying that insert keeps the copy it has (inserting would
+      // list the block twice).
+      const replay = (s: Store, op: Op): Store => (op.type === "insertBlock" && s.records.has(op.block.id) ? s : applyOp(s, op, registry).store);
+      const logged: Op[] = [];
       for (const op of ops) {
         const r = applyOp(store, op, registry);
         store = r.store;
         for (const id of r.changedIds) changedIds.add(id);
+        if (r.changedIds.size > 0 || op.type !== "removeBlock") logged.push(op);
       }
+      if (logged.length > 0) history.rebase((s) => logged.reduce(replay, s), changedIds);
       if (changedIds.size === 0) return { changedIds };
       const selection = opts?.mapSelection ? opts.mapSelection(before.selection) : before.selection;
-      history.rebase((s) => ops.reduce((acc, op) => applyOp(acc, op, registry).store, s), changedIds);
       state = { store, selection };
       applyingRemote = true;
       try {

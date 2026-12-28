@@ -54,4 +54,25 @@ describe("editor.applyRemote / getRegistry", () => {
     e.commands.undo();
     expect(textOf(e)).toBe(">>hello");
   });
+
+  it("setMark is one undo step of its own: not folded into typing, and a no-op call adds none", () => {
+    const e = make();
+    const bold = { type: "bold" };
+    e.update((tx) => tx.insertText({ blockId: "a", offset: 5 }, "!"));
+    e.update((tx) => tx.setMark("a", 0, 2, bold, true));
+    e.update((tx) => tx.setMark("a", 2, 4, bold, true));
+    e.update((tx) => tx.setMark("a", 0, 4, bold, true)); // already bold
+    const marked = () => (e.getState().store.records.get("a")?.content ?? []).filter((i) => (i as { marks?: unknown[] }).marks).map((i) => (i as { text: string }).text).join("");
+    expect(marked()).toBe("hell");
+    e.commands.undo();
+    expect(marked()).toBe("he");
+    e.commands.undo();
+    expect(marked()).toBe("");
+    expect(textOf(e)).toBe("hello!");
+    e.commands.undo();
+    expect(textOf(e)).toBe("hello");
+    e.commands.redo();
+    e.commands.redo();
+    expect(marked()).toBe("he");
+  });
 });

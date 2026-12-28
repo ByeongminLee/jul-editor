@@ -119,3 +119,16 @@ describe("Op + inverse round trip", () => {
     expect(result.changedIds.size).toBe(0);
   });
 });
+
+describe("insertBlock never duplicates an id", () => {
+  it("refuses a block whose id already exists, and leaves an existing nested block where it is", () => {
+    const store = storeFrom([para("p1", "hello", [para("c1", "child")])]);
+    const top = applyOp(store, { type: "insertBlock", parentId: null, index: 1, block: para("p1", "again") }, r);
+    expect(top.store).toBe(store);
+    expect(top.store.rootIds).toEqual(["p1"]);
+    const nested = applyOp(store, { type: "insertBlock", parentId: null, index: 1, block: para("p2", "x", [para("c1", "dup")]) }, r);
+    expect(nested.store.rootIds).toEqual(["p1", "p2"]);
+    expect(nested.store.records.get("p2")?.childIds).toEqual([]);
+    expect(nested.store.records.get("c1")).toMatchObject({ parentId: "p1" });
+  });
+});

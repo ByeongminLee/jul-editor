@@ -51,6 +51,8 @@ export interface ValidateWireOptions {
 
 type Rec = Record<string, unknown>;
 interface Ctx {
+  /** Block ids seen in the current op's payload: one id twice would put a block in two places. */
+  ids: Set<string>;
   registry: Registry;
   limits: WireLimits;
   blocks: number;
@@ -67,7 +69,7 @@ function refuse(code: WireErrorCode, path: string, message: string): never {
 
 export function validateWireOps(ops: unknown, options: ValidateWireOptions): WireValidation {
   const limits: WireLimits = { ...DEFAULT_WIRE_LIMITS, ...options.limits };
-  const ctx: Ctx = { registry: options.registry, limits, blocks: 0, inlines: 0 };
+  const ctx: Ctx = { ids: new Set(), registry: options.registry, limits, blocks: 0, inlines: 0 };
   try {
     if (!Array.isArray(ops)) refuse("malformed", "ops", "ops must be an array");
     if (ops.length > limits.maxOps) refuse("too-many-ops", "ops", `${ops.length} ops exceed the limit of ${limits.maxOps}`);
@@ -155,6 +157,7 @@ function checkUrls(value: unknown, path: string): void {
 
 function checkOp(raw: unknown, path: string, ctx: Ctx): void {
   const op = rec(raw, path);
+  ctx.ids.clear();
   switch (op.type) {
     case "insertBlock":
       nullableStr(op.parentId, `${path}.parentId`);
@@ -185,9 +188,24 @@ function checkOp(raw: unknown, path: string, ctx: Ctx): void {
       return checkInlines(list(op.inlines, `${path}.inlines`), `${path}.inlines`, ctx);
     case "replaceBlock":
       str(op.id, `${path}.id`);
-      return checkBlock(op.block, `${path}.block`, 1, ctx);
+      checkBlock(op.block, `${path}.block`, 1, ctx);
+      // the payload's root takes op.id, so no nested block may carry it
+      if (ctx.ids.has(op.id as string) && (op.block as Rec).id !== op.id) refuse("malformed", `${path}.block`, `duplicate block id "${op.id}"`);
+      return;
     case "removeBlock":
       return void str(op.id, `${path}.id`);
+    case "setMark": {
+      str(op.id, `${path}.id`);
+      index(op.from, `${path}.from`);
+      index(op.to, `${path}.to`);
+      if ((op.from as number) >= (op.to as number)) refuse("malformed", path, "from must be less than to");
+      if (typeof op.add !== "boolean") refuse("malformed", `${path}.add`, "expected true or false");
+      const mark = rec(op.mark, `${path}.mark`);
+      const mt = str(mark.type, `${path}.mark.type`);
+      if (!ctx.registry.isKnownMark(mt)) refuse("unknown-mark", `${path}.mark.type`, `unknown mark type "${mt}"`);
+      if (mark.attrs !== undefined) checkUrls(rec(mark.attrs, `${path}.mark.attrs`), `${path}.mark.attrs`);
+      return;
+    }
     default:
       refuse("malformed", `${path}.type`, `unknown op type ${JSON.stringify(op.type)}`);
   }
@@ -197,7 +215,9 @@ function checkBlock(raw: unknown, path: string, depth: number, ctx: Ctx): void {
   if (depth > ctx.limits.maxDepth) refuse("too-deep", path, `blocks nest deeper than ${ctx.limits.maxDepth}`);
   if (++ctx.blocks > ctx.limits.maxBlocks) refuse("too-many-blocks", path, `more than ${ctx.limits.maxBlocks} blocks in one batch`);
   const b = rec(raw, path);
-  str(b.id, `${path}.id`);
+  const id = str(b.id, `${path}.id`);
+  if (ctx.ids.has(id)) refuse("malformed", `${path}.id`, `duplicate block id "${id}"`);
+  ctx.ids.add(id);
   const type = str(b.type, `${path}.type`);
   const spec = ctx.registry.blocks.get(type);
   if (!spec) refuse("unknown-block", `${path}.type`, `unknown block type "${type}"`);
