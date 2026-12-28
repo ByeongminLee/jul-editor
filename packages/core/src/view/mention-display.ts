@@ -38,6 +38,10 @@ export function setMentionDisplayTexts(next: Partial<MentionDisplayTexts>): void
   texts = { ...texts, ...next };
 }
 
+export function getMentionDisplayTexts(): MentionDisplayTexts {
+  return texts;
+}
+
 /** Sets (or, with `undefined`, removes) the resolver for a kind. Does not clear cached answers. */
 export function registerMentionResolver(kind: string, resolve: MentionResolver | undefined): void {
   if (resolve) resolvers.set(kind, resolve);

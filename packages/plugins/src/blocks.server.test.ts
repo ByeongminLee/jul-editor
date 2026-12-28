@@ -4,7 +4,8 @@
 //  2. A document holding every block type validates with validateWireOps against core + plugin registry.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { coreBlocks, coreInlines, coreMarks, createRegistry } from "@jul-editor/core";
+import { attachmentBlock, coreBlocks, coreInlines, coreMarks, createRegistry } from "@jul-editor/core";
+import { toHTML } from "@jul-editor/core/serde";
 import type { Block } from "@jul-editor/core";
 import { describe, expect, it } from "vitest";
 import { pluginBlocks } from "./blocks.js";
@@ -29,6 +30,13 @@ describe("server entry without React", () => {
     expect(result.stderr).not.toContain("React module requested");
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain(`OK ${pluginBlocks.length}`);
+  });
+
+  it("offers the attachment block without React, its src still sanitized", () => {
+    const registry = createRegistry({ blocks: [...coreBlocks, ...pluginBlocks, attachmentBlock], inlines: coreInlines, marks: coreMarks });
+    const doc = { version: 1, blocks: [{ id: "a", type: "attachment", props: { src: "javascript:alert(1)", name: "report.pdf" } }] };
+    expect(toHTML(doc, { registry })).toContain("report.pdf");
+    expect(decodeURIComponent(toHTML(doc, { registry }))).not.toContain("javascript:");
   });
 });
 

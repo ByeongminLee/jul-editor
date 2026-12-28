@@ -334,10 +334,9 @@ function columnInfo(store: Store, registry: Registry, tableId: string): ColumnIn
 
 const WRAPPER_ATTR_NAME = /^(?:role|(?:data|aria)-[a-z0-9-]+)$/;
 
-/** Mirrors BlockSpec.wrapperAttrs plus the core block-style props (textAlign, textColor,
- * backgroundColor) onto the wrapper. Attribute-only: the MutationObserver watches childList and
- * characterData, so this never triggers a structural revert. A no-op write is skipped. */
-function syncWrapperAttrs(els: BlockEls, spec: ReturnType<Registry["blocks"]["get"]>, store: Store, id: string, props: Record<string, unknown>): void {
+/** The wrapper attributes a block's props produce: BlockSpec.wrapperAttrs plus the core block-style
+ * props (textAlign, textColor, backgroundColor). DOM-free, shared with the read-only view. */
+export function blockWrapperAttrs(spec: ReturnType<Registry["blocks"]["get"]>, props: Record<string, unknown>, block: () => Block): Record<string, string> {
   const next: Record<string, string> = {};
   const align = props.textAlign;
   if (typeof align === "string" && align !== "left") next[TEXT_ALIGN_ATTR] = align;
@@ -346,7 +345,7 @@ function syncWrapperAttrs(els: BlockEls, spec: ReturnType<Registry["blocks"]["ge
   if (spec?.wrapperAttrs) {
     let custom: Record<string, string | undefined>;
     try {
-      custom = spec.wrapperAttrs(recordToBlock(store, id));
+      custom = spec.wrapperAttrs(block());
     } catch {
       custom = {}; // a plugin bug must not break rendering
     }
@@ -355,6 +354,13 @@ function syncWrapperAttrs(els: BlockEls, spec: ReturnType<Registry["blocks"]["ge
       next[name] = String(value);
     }
   }
+  return next;
+}
+
+/** Writes blockWrapperAttrs onto the wrapper. Attribute-only: the MutationObserver watches childList and
+ * characterData, so this never triggers a structural revert. A no-op write is skipped. */
+function syncWrapperAttrs(els: BlockEls, spec: ReturnType<Registry["blocks"]["get"]>, store: Store, id: string, props: Record<string, unknown>): void {
+  const next = blockWrapperAttrs(spec, props, () => recordToBlock(store, id));
   const prev = els.wrapperAttrNames;
   if (prev) for (const name of prev) if (!(name in next)) els.wrapper.removeAttribute(name);
   for (const [name, value] of Object.entries(next)) if (els.wrapper.getAttribute(name) !== value) els.wrapper.setAttribute(name, value);

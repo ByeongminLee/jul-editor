@@ -1,6 +1,6 @@
 {
   "name": "@jul-editor/react",
-  "version": "0.3.0-alpha.1",
+  "version": "0.3.0-alpha.2",
   "description": "React bindings for JulEditor: Editor components, hooks and a read-only document view.",
   "license": "MIT",
   "homepage": "https://byeongminlee.github.io/jul-editor/",

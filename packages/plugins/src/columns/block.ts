@@ -37,6 +37,7 @@ export const columnBlock = defineBlock({
   type: "column",
   content: "none",
   children: "any",
+  decorated: true,
   parent: ["columns"],
   isolating: true,
   indentable: false,

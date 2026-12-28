@@ -15,7 +15,7 @@ export { EmbedView } from "./blocks/embed-view.js";
 export { createCodeBlockRenderer } from "./blocks/code-block-view.js";
 export type { CodeLanguageOption } from "./blocks/code-block-view.js";
 export type { EditorProps, EditorContentProps, EditorPluginProps } from "./editor.js";
-export type { VoidRendererProps } from "./context.js";
+export type { BundledViewProps, VoidRendererProps } from "./context.js";
 export { EN_LABELS, KO_LABELS, resolveLabels } from "./labels.js";
 export type { Labels, Locale } from "./labels.js";
 export {

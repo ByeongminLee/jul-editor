@@ -3,8 +3,9 @@
 // Toggle renderer. Editing mode: mounted in the block's decorated slot (chevron button only), and
 // mirrors `data-jul-editor-open` / `data-toggle-level` onto the wrapper so CSS can hide the children
 // container while collapsed (the children stay in the DOM and the model, only display changes, so
-// selection/drag/search of the doc never loses them). Read-only mode (EditorView renderers):
-// wraps the already rendered body and keeps its own local open state.
+// selection/drag/search of the doc never loses them). Read-only mode keeps its own local open state;
+// EditorView mounts it in the same slot (`decoration`), any other host without an editor gets the
+// already rendered body wrapped.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { syncWrapperAttrs } from "../notion-shared/wrapper-attrs.js";
@@ -44,11 +45,13 @@ export interface ToggleViewProps extends PluginViewProps {
   children?: ReactNode;
   className?: string | ToggleClassNames;
   openStore?: ToggleOpenStore;
+  /** Mounted in the block's decoration slot by EditorView: draw the chevron only. */
+  decoration?: boolean;
 }
 
 const NOOP_SUBSCRIBE = () => () => {};
 
-export function ToggleView({ block, editor, readOnly, children, className, openStore, updateProps, locale }: ToggleViewProps): ReactNode {
+export function ToggleView({ block, editor, readOnly, children, className, openStore, decoration, updateProps, locale }: ToggleViewProps): ReactNode {
   const { open: propOpen, level } = readToggle(block.props);
   const classes = typeof className === "string" ? { container: className } : (className ?? {});
   const ref = useRef<HTMLElement | null>(null);
@@ -97,10 +100,9 @@ export function ToggleView({ block, editor, readOnly, children, className, openS
     </button>
   );
 
-  // The saved-document view (EditorView) has no editor and styles its body by its own data-jul-toggle
-  // markup. Inside an editor the body is core-owned and the markup stays the edit markup, so a
-  // read-only document looks the same as an editable one.
-  if (readOnly && !editor) {
+  // Without an editor or a decoration slot the body is this view's to wrap, styled by its own data-jul-toggle
+  // markup. In a slot (editor, EditorView) the body is already beside it and the markup stays the edit markup.
+  if (readOnly && !editor && !decoration) {
     return (
       <div ref={(el) => { ref.current = el; }} data-jul-toggle="" data-jul-editor-open={String(open)} data-toggle-level={level || undefined} className={classes.container}>
         {chevron}

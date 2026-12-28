@@ -65,7 +65,7 @@ export function BookmarkView({ block, editor, updateProps, readOnly, selected, l
         {status === "loading" ? (
           <span className={classes.loading} data-slot="loading">{ko ? "불러오는 중..." : "Loading..."}</span>
         ) : (
-          card.description && <span className={classes.description} data-slot="description">{card.description}</span>
+          card.description && card.description !== (card.siteName || card.domain) && <span className={classes.description} data-slot="description">{card.description}</span>
         )}
         {status === "error" && <span className={classes.error} data-slot="error" role="status">{ko ? "미리보기를 불러오지 못했습니다" : "Preview unavailable"}</span>}
         <span className={classes.meta} data-slot="meta">

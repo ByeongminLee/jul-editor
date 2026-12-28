@@ -2,6 +2,7 @@ export * from "./types.js";
 export * from "./id.js";
 export * from "./schema.js";
 export * from "./builtins.js";
+export * from "./attachment.js";
 export * from "./canonical.js";
 export * from "./validate.js";
 export * from "./migrate.js";

@@ -1,6 +1,7 @@
-import { cleanup, render } from "@testing-library/react";
+import { createRoot } from "react-dom/client";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineBlock, type Block, type Doc } from "@jul-editor/core";
+import { defineBlock, defineMark, invalidateMentions, registerMentionResolver, type Block, type Doc } from "@jul-editor/core";
 import { Editor, type ViewRendererProps } from "./";
 
 afterEach(cleanup);
@@ -115,5 +116,49 @@ describe("Editor.View", () => {
     expect(container.querySelector("[data-id='video'] iframe")?.hasAttribute("sandbox")).toBe(true);
     expect(container.querySelector("[data-id='attachment'] a")).toBeNull();
     expect(container.querySelector("[data-id='link'] a")).toBeNull();
+  });
+
+  it("renders registered custom marks with their attributes, and font marks as styles", () => {
+    const saved = doc([{ id: "p", type: "paragraph", props: {}, content: [
+      { type: "text", text: "noted", marks: [{ type: "comment", attrs: { threadId: "t1" } }] },
+      { type: "text", text: "big", marks: [{ type: "fontSize", attrs: { size: "18px" } }] },
+    ] }]);
+    const { container } = render(<Editor.View doc={saved} marks={[defineMark({ type: "comment", attrs: { threadId: "" } })]} />);
+    expect(container.querySelector("[data-mark='comment'][data-mark-thread-id='t1']")?.textContent).toBe("noted");
+    expect(container.querySelector<HTMLElement>("[data-mark='fontSize']")?.style.fontSize).toBe("18px");
+  });
+
+  it("resolves mention names per kind and never shows the stored name of a resolved kind", async () => {
+    const mention = (id: string) => ({ type: "mention" as const, attrs: { kind: "page", id, label: `stored ${id}` } });
+    const saved = doc([{ id: "p", type: "paragraph", props: {}, content: [mention("renamed"), mention("secret"), mention("gone"),
+      { type: "mention", attrs: { kind: "plain", id: "x", label: "kept label" } }] }]);
+    const renderChip = ({ id }: { id: string }) =>
+      id === "renamed" ? { status: "ok" as const, label: "New name" } : id === "secret" ? { status: "noAccess" as const } : { status: "deleted" as const };
+    const { container } = render(<Editor.View doc={saved} mentionKinds={[{ id: "page", renderChip }]} />);
+    expect(container.textContent).not.toContain("stored");
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(Array.from(container.querySelectorAll("[data-mention]")).map((el) => [el.textContent, el.getAttribute("data-state")])).toEqual([
+      ["New name", "ok"], ["No access", "noAccess"], ["Deleted", "deleted"], ["kept label", "stored"],
+    ]);
+    registerMentionResolver("page", undefined);
+    invalidateMentions();
+  });
+
+  it("shows a mention answer that lands between the first render and the subscription", async () => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false; // act() would run effects at once and hide the gap
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(<Editor.View
+      doc={doc([{ id: "p", type: "paragraph", props: {}, content: [{ type: "mention", attrs: { kind: "late", id: "1", label: "stored" } }] }])}
+      mentionKinds={[{ id: "late", renderChip: () => ({ status: "ok", label: "Resolved" }) }]}
+    />);
+    await new Promise((r) => setTimeout(r, 50));
+    const text = host.textContent;
+    root.unmount();
+    env.IS_REACT_ACT_ENVIRONMENT = before;
+    registerMentionResolver("late", undefined);
+    expect(text).toBe("Resolved");
   });
 });

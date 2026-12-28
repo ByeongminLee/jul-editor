@@ -36,6 +36,19 @@ export function runKey(inl: Inline): string {
 /** Prefix of the DOM attributes carrying a generic (span-rendered) mark's string attrs. */
 export const MARK_ATTR_PREFIX = "data-mark-";
 
+/** The attributes of a mark rendered as a plain span: its type, plus its own string attrs (e.g. a
+ * comment mark's threadId) as `data-mark-<kebab-name>`, so host CSS/JS can query them AND
+ * readContentFromDOM can restore them (other JSON values are skipped). textColor keeps its
+ * dedicated color attribute instead. */
+export function genericMarkAttrs(mark: Mark): Record<string, string> {
+  const out: Record<string, string> = { "data-mark": mark.type };
+  if (mark.type === "textColor") return out;
+  for (const [k, v] of Object.entries(mark.attrs ?? {})) {
+    if (typeof v === "string") out[MARK_ATTR_PREFIX + k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())] = v;
+  }
+  return out;
+}
+
 /** The text a mention shows: its stored label, or the host-resolved state (see mention-display.ts). */
 export function displayMention(inl: MentionInline): string {
   return mentionShownText(inl.attrs.kind, inl.attrs.id, inl.attrs.label);
@@ -101,16 +114,7 @@ function textNodeFor(text: string, marks: Mark[] | undefined, runNodes: (Text | 
       if (size) el.style.fontSize = size;
     }
     if (tag === "span") {
-      el.setAttribute("data-mark", mark.type); // future defineMark w/o a fixed tag
-      // A generic mark's own attrs (e.g. a comment mark's threadId) ride along as
-      // `data-mark-<kebab-name>` so host CSS/JS can query them AND readContentFromDOM
-      // can restore them. textColor keeps its dedicated attribute above. Only
-      // string values survive the round trip (other JSON values are skipped).
-      if (mark.type !== "textColor") {
-        for (const [k, v] of Object.entries(mark.attrs ?? {})) {
-          if (typeof v === "string") el.setAttribute(MARK_ATTR_PREFIX + k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()), v);
-        }
-      }
+      for (const [name, value] of Object.entries(genericMarkAttrs(mark))) el.setAttribute(name, value);
     }
     el.appendChild(inner);
     inner = el;

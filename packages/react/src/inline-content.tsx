@@ -3,13 +3,21 @@
 // elements: @jul-editor/core's view/ DOM builders are imperative DOM, not usable here.
 
 import type { Inline, Mark, MentionInline, Registry } from "@jul-editor/core";
-import { isText, normalizeInline } from "@jul-editor/core";
-import { createElement, Fragment, type ReactNode } from "react";
+import { fontFamilyCss, genericMarkAttrs, isText, normalizeInline, sanitizeFontFamily, sanitizeFontSize } from "@jul-editor/core";
+import { createContext, createElement, Fragment, useContext, type ReactNode } from "react";
 import { useMentionText } from "./menus/mention-chip.js";
+import type { MentionKindSpec } from "./menus/types.js";
+
+export type ViewMentionKind = Pick<MentionKindSpec, "id" | "renderChip">;
+/** The kinds given to the enclosing EditorView. */
+export const ViewMentionKindsContext = /* @__PURE__ */ createContext<ViewMentionKind[] | undefined>(undefined);
 
 /** A static mention: the host-resolved text (never a title the reader may not see). */
 function MentionRun({ kind, id, label }: { kind: string; id: string; label: string }): ReactNode {
-  const { text, status } = useMentionText(kind, id, label);
+  const kinds = useContext(ViewMentionKindsContext);
+  // Resolvers and their answers are module state, so on a server they would be shared between readers: nothing is
+  // resolved there, and a kind that will be resolved in the browser shows the pending text, never its stored label.
+  const { text, status } = useMentionText(kind, id, label, kinds?.some((k) => k.id === kind && !!k.renderChip));
   return (
     <span data-mention="" data-mention-kind={kind} data-mention-id={id} data-state={status} aria-label={text}>
       {text}
@@ -98,7 +106,14 @@ function renderMarkedText(text: string, marks: Mark[], keyPrefix: string): React
     if (mark.type === "link") props.href = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
     if (mark.type === "highlight" && mark.attrs?.color !== "default" && mark.attrs?.color !== undefined) props["data-jul-editor-highlight"] = String(mark.attrs.color);
     if (mark.type === "textColor") props["data-jul-editor-color"] = String(mark.attrs?.color ?? "default");
-    if (tag === "span" && mark.type !== "textColor") props["data-mark"] = mark.type;
+    if (mark.type === "fontFamily") {
+      const family = sanitizeFontFamily(mark.attrs?.family);
+      if (family) props.style = { fontFamily: fontFamilyCss(family) };
+    } else if (mark.type === "fontSize") {
+      const size = sanitizeFontSize(mark.attrs?.size);
+      if (size) props.style = { fontSize: size };
+    }
+    if (tag === "span") Object.assign(props, genericMarkAttrs(mark));
     node = createElement(tag, props);
   }
   return node;

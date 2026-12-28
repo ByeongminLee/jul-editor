@@ -167,6 +167,15 @@ test("drag handle: the editor canvas padding remains a valid drop area", async (
   expect(ids.indexOf(gamma)).toBeLessThan(ids.indexOf(alpha));
 });
 
+test("drag handle: dropping in the gap below the last block, past the editable root, moves the block to the end", async ({ page }) => {
+  const { alpha, gamma } = await setupThreeParagraphs(page);
+  const last = (await blockLocator(page, gamma).boundingBox())!;
+  const root = (await page.locator("[data-jul-editor-root]").boundingBox())!;
+  const past = (root.y + root.height + 12 - last.y) / last.height;
+  await dragHandleTo(page, alpha, gamma, { xOffset: 60, yFraction: past }); // 60px right: must not nest under the last block
+  expect((await getDoc(page)).blocks.at(-1)!.id).toBe(alpha);
+});
+
 test("drag handle: dropping far enough right of a target nests as its child (list item)", async ({ page }) => {
   // "- " converts the current empty paragraph to a bulletListItem (markdown
   // input rule) -- children:'any', a valid nesting target.

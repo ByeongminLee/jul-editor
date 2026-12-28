@@ -7,8 +7,8 @@
 //     and Enter (reset every column to an equal share),
 //   - resets to equal widths on double-click.
 //   The column's own width is written to its flex-basis by an effect, so a changed sibling re-lays out too.
-// Read-only mode (`<EditorView>`, `readOnly` + `children`): no separator, no store access; it lays out the
-//   stored width and returns the children. Every write goes through `editor.update`, so the read-only
+// Read-only mode (`readOnly`): no separator, no store access; it lays out the stored width and returns the
+//   children, if the host passed any (an editor and EditorView render the body themselves). Every write goes through `editor.update`, so the read-only
 //   guard in the store blocks them in one place. Components that must check readOnly: this file's
 //   separator (returns no handle when readOnly), the chip popover (chips-view.tsx) and the child-pages and
 //   page-include controls (their readOnly/updateProps guards), plus decision-view.tsx's toggle.
@@ -60,7 +60,7 @@ export function ColumnView({ block, editor, readOnly: readOnlyProp, children, cl
     return (
       <>
         <span ref={ref} hidden />
-        <div data-jul-column-body="" className={className}>{children}</div>
+        {children !== undefined && <div data-jul-column-body="" className={className}>{children}</div>}
       </>
     );
   }

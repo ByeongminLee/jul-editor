@@ -25,6 +25,9 @@ import type { DropTarget } from "./drop-target.js";
 
 export type { DropTarget, MoveBlockPlacement } from "./drop-target.js";
 
+/** How far left of the text the fixed handle's gutter reaches. */
+const HANDLE_GUTTER_PX = 64;
+
 interface DragState {
   mode: "pointer" | "keyboard";
   /** Doc-order ids being moved together (a multi-block selection drags as a
@@ -183,7 +186,7 @@ export function useDragHandle(): UseDragHandleResult {
       const bounds = root!.getBoundingClientRect();
       // A short gutter connects block text to its fixed handle; pointerleave
       // on the editable root itself would dismiss the handle mid-transit.
-      if (bounds.width && e.clientX >= bounds.left - 64 && e.clientX <= bounds.right && e.clientY >= bounds.top && e.clientY <= bounds.bottom) return;
+      if (bounds.width && e.clientX >= bounds.left - HANDLE_GUTTER_PX && e.clientX <= bounds.right && e.clientY >= bounds.top && e.clientY <= bounds.bottom) return;
       cancelPendingHover();
       setHover(null);
       setControlsVisible(false);
@@ -241,9 +244,18 @@ export function useDragHandle(): UseDragHandleResult {
     function onMove(ev: PointerEvent): void {
       const current = editorRef.current;
       if (!current) return;
-      const hit = current.getBlockAtPoint(ev.clientX, ev.clientY);
-      const candidate = hit && !ids.includes(hit.id) ? computeDropTarget(hit.id, hit.rect, ev.clientX, ev.clientY) : null;
       const store = current.getState().store;
+      // Below the last block (inside the root's padding or past its bottom edge, within the text and its handle gutter)
+      // the drop goes to the end of the document.
+      const roots = store.rootIds;
+      const lastRect = roots.length ? current.getBlockRect(roots[roots.length - 1]!) : null;
+      const bounds = current.getRoot().getBoundingClientRect();
+      const below = !!lastRect && ev.clientY > lastRect.bottom && ev.clientX >= bounds.left - HANDLE_GUTTER_PX && ev.clientX <= bounds.right;
+      const alreadyLast = roots.slice(-ids.length).every((id) => ids.includes(id));
+      const end = below && !alreadyLast ? roots.filter((id) => !ids.includes(id)).at(-1) : undefined;
+      const hit = below ? null : current.getBlockAtPoint(ev.clientX, ev.clientY);
+      const candidate: DropTarget | null = end ? { targetId: end, placement: "after" }
+        : hit && !ids.includes(hit.id) ? computeDropTarget(hit.id, hit.rect, ev.clientX, ev.clientY) : null;
       const valid = (target: DropTarget) => ids.every((id) => resolveMoveTarget(store, registry, id, target));
       let target = candidate && valid(candidate) ? candidate : null;
       if (!target && candidate?.placement === "child" && hit) {

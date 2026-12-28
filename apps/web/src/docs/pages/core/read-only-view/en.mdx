@@ -64,6 +64,10 @@ export function SavedDocument() {
 
 This example includes the saved JSON and custom block definition so you can copy it as-is. In an app, replace `savedJson` with the value from your database or API. Inline chart data works without a provider; URL and view-ID sources need the same data resolver provider used by the editor. Code Workspace keeps file navigation and tabs while hiding mutation controls. Replace any renderer by key for a different read-only layout.
 
+A block spec with `decorated: true` (callout, toggle, decision) draws its body itself in both screens. Its renderer receives `decoration: true` and no `children`, and draws only the icon or button beside the body.
+
+Pass custom marks and inlines through `marks` and `inlines`. Pass the kinds list of `Editor.MentionMenu` as `mentionKinds` to show current mention names. Names resolve in the browser; server output shows a pending text, never the stored name. Wrap the view in `TocDocProvider` from `@jul-editor/plugins/toc` to fill a table of contents block.
+
 <Note>
 
 Use the same CSS selectors for `.editor-content [data-jul-editor-block]` in edit and view modes. Optional visual plugins must be imported only for the block types a page displays.

@@ -137,6 +137,10 @@
   overflow-wrap: anywhere;
 }
 
+/* The read-only view's header cells are native <th>: drop the browser's bold and centering, so they look like the
+ * editor's. No specificity, so any host or sticky-header rule still wins. */
+:where(th[data-type="tableCell"]) { font-weight: inherit; text-align: inherit; }
+
 /* ---- row numbers: computed by the view (data-jul-editor-row-number), drawn here as a placed grid item ---- */
 [data-type="table"][data-jul-editor-row-numbers] [data-type="tableRow"]::before {
   display: block;

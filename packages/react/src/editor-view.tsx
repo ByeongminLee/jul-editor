@@ -1,12 +1,15 @@
 "use client";
 
-import { COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createRegistry, embedIframeSrc, getProp, isVoidBlockSpec, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
+import { blockWrapperAttrs, COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createRegistry, embedIframeSrc, getProp, isText, isVoidBlockSpec, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
 import type { TableLayout } from "@jul-editor/core";
-import type { Block, BlockSpec, Doc, Json, Registry } from "@jul-editor/core";
+import type { Block, BlockSpec, Doc, InlineSpec, Json, MarkSpec, Registry } from "@jul-editor/core";
+import { useMemo, useRef } from "react";
 import type { ClipboardEvent, ComponentType, CSSProperties, ReactNode } from "react";
 import { toHTML, toText } from "@jul-editor/core/serde";
-import { renderPlainContent } from "./inline-content.js";
-import type { Locale } from "./labels.js";
+import { LabelsContext, ReadOnlyContext } from "./context.js";
+import { renderPlainContent, ViewMentionKindsContext, type ViewMentionKind } from "./inline-content.js";
+import { resolveLabels, type Locale } from "./labels.js";
+import { registerMentionKinds } from "./menus/mention-chip.js";
 
 export interface ViewRendererProps {
   block: Block;
@@ -14,12 +17,22 @@ export interface ViewRendererProps {
   locale: Locale;
   selected: false;
   updateProps: (patch: Record<string, Json | undefined>) => void;
+  /** The rendered body, for a renderer that wraps it. Not given to a `decorated` block's renderer. */
   children?: ReactNode;
+  /** True for a `decorated` block: the renderer draws only its chrome, in the same slot beside the
+   * body as in the editor, and the view renders the body itself. */
+  decoration?: true;
 }
 
 export interface EditorViewProps {
   doc: Doc;
   blocks?: BlockSpec[];
+  inlines?: InlineSpec[];
+  /** Custom marks, the same list as `<Editor marks>`. A mark that is not registered is not rendered. */
+  marks?: MarkSpec[];
+  /** Resolves mention names like `<Editor.MentionMenu kinds>` does (the same list fits). In the browser only:
+   * server output shows the pending text for these kinds, never the stored name. */
+  mentionKinds?: ViewMentionKind[];
   renderers?: Record<string, ComponentType<ViewRendererProps>>;
   locale?: Locale;
   className?: string;
@@ -106,6 +119,13 @@ function tableRenderCtx(table: Block, registry: Registry): TableRenderCtx {
   };
 }
 
+/** Inline content with the editor's own line-height fillers: a `<br>` in an empty block and after a trailing newline. */
+function renderContent(content: Block["content"], registry: Registry): ReactNode {
+  if (!content?.length) return <br data-jul-editor-placeholder="" />;
+  const last = content[content.length - 1]!;
+  return <>{renderPlainContent(content, registry)}{isText(last) && last.text.endsWith("\n") && <br />}</>;
+}
+
 function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], locale: Locale, table?: TableRenderCtx): ReactNode {
   let ordered = 0;
   return blocks.map((block) => {
@@ -118,10 +138,10 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
     const level = block.type === "heading" ? Math.min(6, Math.max(1, Math.floor(Number(getProp<number>(block, "level", registry)) || 1))) : undefined;
     const HeadingTag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
     const content = hasContent && (block.type === "heading"
-      ? <HeadingTag data-jul-editor-content>{renderPlainContent(block.content, registry)}</HeadingTag>
+      ? <HeadingTag data-jul-editor-content>{renderContent(block.content, registry)}</HeadingTag>
       : <div data-jul-editor-content>{block.type === "codeBlock"
-        ? <pre><code>{renderPlainContent(block.content, registry)}</code></pre>
-        : renderPlainContent(block.content, registry)}</div>);
+        ? <pre><code>{renderContent(block.content, registry)}</code></pre>
+        : renderContent(block.content, registry)}</div>);
     const tctx = block.type === "table" ? tableRenderCtx(block, registry) : undefined;
     const rowIdx = block.type === "tableRow" ? table?.rowIndex.get(block.id) : undefined;
     const placed = block.type === "tableCell" ? table?.layout.placements.get(block.id) : undefined;
@@ -140,12 +160,16 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
       children = <div data-jul-editor-children>{renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale)}</div>;
     }
     const body = content || children ? <>{content}{children}</> : undefined;
-    const rendered = Renderer
+    const decorated = !!Renderer && !!spec?.decorated && !isVoid;
+    const rendered = decorated
+      ? <>{content}<div data-jul-editor-decoration=""><Renderer block={block} readOnly locale={locale} selected={false} updateProps={noUpdate} decoration /></div>{children}</>
+      : Renderer
       ? <Renderer block={block} readOnly locale={locale} selected={false} updateProps={noUpdate}>{body}</Renderer>
       : isVoid ? viewVoid(block, locale) : body;
     const colspan = block.type === "tableCell" ? span(getProp(block, "colspan", registry)) : undefined;
     const rowspan = block.type === "tableCell" ? span(getProp(block, "rowspan", registry)) : undefined;
     const attrs = {
+      ...blockWrapperAttrs(spec, block.props, () => block),
       "data-jul-editor-block": "", "data-id": block.id, "data-type": block.type,
       "data-jul-editor-depth": depth, "data-jul-editor-level": level,
       "data-jul-editor-index": block.type === "orderedListItem" ? ordered : undefined,
@@ -178,7 +202,22 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
 }
 
 /** Read-only saved-document renderer; no editor instance or browser DOM APIs. */
-export function EditorView({ doc, blocks, renderers, locale = "en", className }: EditorViewProps): ReactNode {
-  const registry = blocks?.length ? createRegistry({ blocks: [...coreBlocks, ...blocks], inlines: coreInlines, marks: coreMarks }) : coreRegistry;
-  return <div data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, locale)}</div>;
+export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderers, locale = "en", className }: EditorViewProps): ReactNode {
+  const registry = blocks?.length || inlines?.length || marks?.length
+    ? createRegistry({ blocks: [...coreBlocks, ...(blocks ?? [])], inlines: [...coreInlines, ...(inlines ?? [])], marks: [...coreMarks, ...(marks ?? [])] })
+    : coreRegistry;
+  const labels = useMemo(() => resolveLabels(locale, undefined), [locale]);
+  // Registered during render, before the first mention reads its text, so no stored name shows. Never on a server (see MentionRun).
+  const registeredKinds = useRef<ViewMentionKind[] | undefined>(undefined);
+  if (typeof document !== "undefined" && registeredKinds.current !== mentionKinds) {
+    registeredKinds.current = mentionKinds;
+    registerMentionKinds(mentionKinds);
+  }
+  return <LabelsContext.Provider value={labels}>
+    <ReadOnlyContext.Provider value={true}>
+      <ViewMentionKindsContext.Provider value={mentionKinds}>
+        <div data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, locale)}</div>
+      </ViewMentionKindsContext.Provider>
+    </ReadOnlyContext.Provider>
+  </LabelsContext.Provider>;
 }

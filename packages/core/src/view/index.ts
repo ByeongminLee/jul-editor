@@ -28,10 +28,10 @@ export { createUploadRegistry, dataUrlToFile, performUpload } from "./upload.js"
 export type { UploadFn, UploadRegistry, UploadState, UploadContext, UploadResult, PendingUploadInfo } from "./upload.js";
 export * from "./dom.js";
 export * from "./mention-display.js";
-export { buildContentDOM, plainTextOf, readContentFromDOM, runKey } from "./inline-dom.js";
+export { buildContentDOM, genericMarkAttrs, plainTextOf, readContentFromDOM, runKey } from "./inline-dom.js";
 export type { Decoration, RangeDecoration, WidgetDecoration } from "./inline-decorations.js";
 export { isWidgetDecoration } from "./inline-decorations.js";
-export { renderAll, renderBlock, renderChildren, isVoidSpec } from "./render.js";
+export { blockWrapperAttrs, renderAll, renderBlock, renderChildren, isVoidSpec } from "./render.js";
 export type { BlockEls, ViewRenderCtx, RenderVoidFn } from "./render.js";
 export { domFromPoint, getCaretRect, getSelectionRect, pointFromDOM, promoteSelection, readDOMSelection, writeBlockSelectionAttrs, writeDOMSelection } from "./selection.js";
 export { syncBlockFromDOM } from "./ime.js";

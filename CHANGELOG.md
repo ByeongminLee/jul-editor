@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.2
+
+- `EditorView` draws the same blocks as the editor (checked boxes, callouts, decisions, table cells) and takes `marks`, `inlines` and `mentionKinds`.
+- The read-only renderer of a `decorated` block now gets `decoration: true` instead of `children`.
+- `attachmentBlock` is available from `@jul-editor/core`, without React.
+- Dropping below the last block moves the dragged block to the end of the document.
+
 ## 0.3.0-alpha.1
 
 Not published to npm.

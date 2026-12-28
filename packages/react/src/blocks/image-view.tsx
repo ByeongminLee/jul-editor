@@ -13,22 +13,25 @@
 
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
-import type { VoidRendererProps } from "../context.js";
+import { sanitizeUrl } from "@jul-editor/core";
+import type { BundledViewProps } from "../context.js";
 import { LabelsContext } from "../context.js";
 
 const MIN_WIDTH_PX = 80;
 type ImageAlign = "left" | "center" | "right";
 type ResizeSide = "left" | "right";
 
-export function ImageView({ block, editor, selected, updateProps }: VoidRendererProps): ReactNode {
+export function ImageView({ block, editor, selected, updateProps }: BundledViewProps): ReactNode {
   const labels = useContext(LabelsContext);
   const blockId = block.id;
-  const subscribe = useCallback((listener: () => void) => editor.onUpload((id) => id === blockId && listener()), [editor, blockId]);
-  const getSnapshot = useCallback(() => editor.getUploadState(blockId), [editor, blockId]);
+  const subscribe = useCallback((listener: () => void) => editor?.onUpload((id) => id === blockId && listener()) ?? (() => {}), [editor, blockId]);
+  const getSnapshot = useCallback(() => editor?.getUploadState(blockId), [editor, blockId]);
   const upload = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   const state = upload?.status ?? "ready";
-  const src = editor.getUploadPreview(blockId) ?? (typeof block.props.src === "string" ? block.props.src : "");
+  const stored = typeof block.props.src === "string" ? block.props.src : "";
+  // The editor's model sanitizes src on every write; a saved doc in the read-only view has not been through it.
+  const src = editor ? (editor.getUploadPreview(blockId) ?? stored) : sanitizeUrl(stored, "image");
   const alt = typeof block.props.alt === "string" ? block.props.alt : "";
   const caption = typeof block.props.caption === "string" ? block.props.caption : "";
   const align: ImageAlign = block.props.align === "left" || block.props.align === "right" ? block.props.align : "center";
@@ -142,7 +145,7 @@ export function ImageView({ block, editor, selected, updateProps }: VoidRenderer
       )}
       {(state === "queued" || state === "uploading") && <span role="status">{state === "queued" ? labels.imageUploadPending : labels.imageUploading}</span>}
       {state === "error" && (
-        <button type="button" onClick={() => editor.retryUpload(blockId)}>
+        <button type="button" onClick={() => editor?.retryUpload(blockId)}>
           {labels.imageRetry}
         </button>
       )}

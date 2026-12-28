@@ -5,8 +5,8 @@
 //    content, so it renders ONLY the chrome (icon button + color/emoji picker) and mirrors
 //    `data-callout-color` / `data-callout-icon` onto the block wrapper for host CSS (done by core from
 //    calloutBlock.wrapperAttrs);
-//  - read-only (`<EditorView renderers>`, which passes `readOnly` + `children`): renders the whole
-//    `<aside>` itself around the already rendered body.
+//  - read-only (`readOnly`): the same slot with a static icon. Given `children` (a host that has no
+//    block wrapper of its own), it renders the whole `<aside>` around that body instead.
 // Headless like the other plugin views: data attributes + class slots, no inline styles; an
 // optional ready-made stylesheet is exported as CALLOUT_CSS (CSS variables per color).
 import { useState } from "react";
@@ -23,7 +23,7 @@ export interface CalloutClassNames {
 }
 
 export interface CalloutViewProps extends PluginViewProps {
-  /** Read-only mode: the already rendered content/children from EditorView. */
+  /** Read-only without a block wrapper: the already rendered body. */
   children?: ReactNode;
   className?: string | CalloutClassNames;
   /** Emoji presets in the picker. */
@@ -44,12 +44,20 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
   const [picking, setPicking] = useState(false);
   const ko = locale === "ko";
 
-  if (readOnly) {
+  if (readOnly && children !== undefined) {
     return (
       <aside data-jul-callout="" data-color={color} className={classes.container}>
         <span data-callout-icon="" aria-hidden="true">{resolvedIcon}</span>
         <div data-callout-body="">{children}</div>
       </aside>
+    );
+  }
+
+  if (readOnly) {
+    return (
+      <span data-jul-callout-chrome="" data-color={color} className={classes.container}>
+        <span data-callout-icon="" aria-hidden="true">{resolvedIcon}</span>
+      </span>
     );
   }
 
@@ -62,7 +70,7 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
     <span data-jul-callout-chrome="" data-color={color} className={classes.container}>
       <button
         type="button"
-        data-callout-icon-button=""
+        data-callout-icon="" data-callout-icon-button=""
         className={classes.iconButton}
         aria-label={ko ? "아이콘 변경" : "Change icon"}
         aria-expanded={picking}
@@ -122,7 +130,8 @@ background:var(--jul-callout-bg);border:1px solid var(--jul-callout-border)}
 [data-type="callout"][data-callout-color="danger"],aside[data-jul-callout][data-color="danger"]{background:var(--jul-callout-danger-bg)}
 [data-type="callout"]>[data-jul-editor-decoration]{position:absolute;left:12px;top:10px}
 aside[data-jul-callout]>[data-callout-icon]{position:absolute;left:12px;top:12px}
-[data-callout-icon-button]{border:0;background:transparent;font-size:1.2em;cursor:pointer;line-height:1}
+[data-callout-icon-button],:where([data-jul-callout-chrome])>[data-callout-icon]{display:inline-block;padding:0;border:0;background:transparent;font-size:1.2em;line-height:1}
+[data-callout-icon-button]{cursor:pointer}
 [data-callout-picker]{position:absolute;z-index:10;margin-top:4px;padding:8px;border:1px solid var(--jul-callout-border);border-radius:8px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 [data-callout-emojis]{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
 [data-callout-colors]{display:flex;gap:6px;margin-top:8px}
