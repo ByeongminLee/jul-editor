@@ -18,7 +18,7 @@ import type { Editor as CoreEditor, Store } from "@jul-editor/core";
 import { cellPosition, comparePreOrder, resolveMoveTarget } from "@jul-editor/core";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useEditor, useEditorState } from "../hooks.js";
+import { useEditor, useEditorState, useReadOnly } from "../hooks.js";
 import { LabelsContext, useEditorContext } from "../context.js";
 import { computeDropTarget, dropIndicatorRect as computeIndicatorRect } from "./drop-target.js";
 import type { DropTarget } from "./drop-target.js";
@@ -116,6 +116,7 @@ function refocusEditor(editor: CoreEditor, handle: HTMLElement): void {
 export function useDragHandle(): UseDragHandleResult {
   const editor = useEditor();
   const { registry, rootRef } = useEditorContext("useDragHandle");
+  const readOnly = useReadOnly();
   const selectedBlock = useEditorState((state) => {
     const selection = state.selection;
     const id = selection ? (selection.type === "text" ? selection.anchor.blockId : selection.type === "block" ? selection.ids[0] : selection.tableId) : state.store.rootIds[0];
@@ -407,6 +408,9 @@ export function useDragHandle(): UseDragHandleResult {
 
   const targetRect = dropTarget ? editor?.getBlockRect(dropTarget.targetId) : null;
   const indicatorRect: DragIndicatorRect | null = targetRect && dropTarget ? computeIndicatorRect(targetRect, dropTarget.placement) : null;
+
+  // Read-only: no handle is anchored and nothing can be dragged (moveBlockTo is refused anyway).
+  if (readOnly) return { blockId: null, rect: null, dragging: false, dropTarget: null, dropIndicatorRect: null, announcement: "", getHandleProps };
 
   return {
     blockId,

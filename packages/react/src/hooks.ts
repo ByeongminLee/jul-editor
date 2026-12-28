@@ -7,8 +7,13 @@
 // the underlying EditorState object itself changes on every commit.
 
 import type { Editor as CoreEditor, EditorState } from "@jul-editor/core";
-import { useCallback, useRef, useSyncExternalStore } from "react";
-import { useEditorContext } from "./context.js";
+import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
+import { ReadOnlyContext, useEditorContext } from "./context.js";
+
+/** True inside `<Editor readOnly>`. Block views use it to hide their edit controls. */
+export function useReadOnly(): boolean {
+  return useContext(ReadOnlyContext);
+}
 
 export function useEditor(): CoreEditor | null {
   const ctx = useEditorContext("useEditor");

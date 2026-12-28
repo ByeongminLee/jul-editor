@@ -12,7 +12,7 @@ import { Children, Suspense, isValidElement, useContext, useEffect, useMemo, use
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./error-boundary.js";
 import type { EditorContextValue, VoidRendererProps } from "./context.js";
-import { EditorContext, LabelsContext, LocaleContext, createEditorStoreShim, createVoidRegistry, useEditorContext } from "./context.js";
+import { EditorContext, LabelsContext, LocaleContext, ReadOnlyContext, createEditorStoreShim, createVoidRegistry, useEditorContext } from "./context.js";
 import { useEditor, useEditorState } from "./hooks.js";
 import type { Labels, Locale } from "./labels.js";
 import { resolveLabels } from "./labels.js";
@@ -108,6 +108,11 @@ export interface EditorProps {
   uploadMode?: "immediate" | "deferred";
   createFileBlock?: (file: File) => Block | null;
   rehostExternalImages?: (url: string) => Promise<UploadResult>;
+  /** Read-only mode, switchable at runtime without remounting or losing the document. While true
+   * the editor refuses every edit (typing, paste, drop, undo/redo, block and table edits) and keeps
+   * selection, copy, links and remote changes. Block views see it through `readOnly` on their
+   * renderer props and `useReadOnly()`. Default false. */
+  readOnly?: boolean;
   /** A text block's placeholder text (e.g. "Type '/' for commands") -- passed
    * straight through to core's `createEditor({placeholder})`. Read once at
    * construction, same "initial config, not live" contract as `onUpload`/
@@ -129,7 +134,7 @@ export interface EditorProps {
 }
 
 export function Editor(props: EditorProps): ReactNode {
-  const { defaultValue, value, onChange, blocks, inlines, marks, renderers, editor: externalEditor, onUpload, placeholder, locale, labels, className, children } = props;
+  const { defaultValue, value, onChange, blocks, inlines, marks, renderers, editor: externalEditor, onUpload, placeholder, locale, labels, readOnly = false, className, children } = props;
 
   const pluginsRef = useRef<EditorPluginProps[] | null>(null);
   if (!pluginsRef.current) pluginsRef.current = Children.toArray(children).flatMap((child) => isValidElement<EditorPluginProps>(child) && child.type === EditorPlugin ? [child.props] : []);
@@ -171,6 +176,10 @@ export function Editor(props: EditorProps): ReactNode {
   uploadOptionsRef.current = {uploadMode: props.uploadMode, createFileBlock: props.createFileBlock, rehostExternalImages: props.rehostExternalImages};
   const placeholderRef = useRef(placeholder);
   placeholderRef.current = placeholder;
+  // Read when the core editor is created; the live value reaches it through a sync effect in
+  // <Editor.Content> (ReadOnlyContext), never through the mount effect's dependencies.
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const valueRef = useRef(value);
   valueRef.current = value;
   const onChangeRef = useRef(onChange);
@@ -213,6 +222,7 @@ export function Editor(props: EditorProps): ReactNode {
       onChangeRef,
       lastEmittedDocRef,
       pendingDocsRef,
+      readOnlyRef,
       externalEditor,
     }),
     [registry, externalEditor],
@@ -222,7 +232,9 @@ export function Editor(props: EditorProps): ReactNode {
     <EditorContext.Provider value={contextValue}>
       <LabelsContext.Provider value={resolvedLabels}>
         <LocaleContext.Provider value={locale ?? "en"}>
-          <div className={className}>{children}</div>
+          <ReadOnlyContext.Provider value={readOnly}>
+            <div className={className}>{children}</div>
+          </ReadOnlyContext.Provider>
         </LocaleContext.Provider>
       </LabelsContext.Provider>
     </EditorContext.Provider>
@@ -276,6 +288,7 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
       // onUpload/registry above (core's own render context has no live
       // setter for this).
       placeholder: ctx.placeholderRef.current,
+      readOnly: ctx.readOnlyRef.current,
     });
     const unuse = ctx.plugins.map((plugin) => editor.use(plugin));
     editorRef.current = editor;
@@ -323,6 +336,12 @@ export function EditorContent({ className, "aria-label": ariaLabel }: EditorCont
     // per-<Editor> context value, not a per-render prop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx]);
+
+  // Read-only switch: flips the live core editor (no remount, document and history kept).
+  const readOnly = useContext(ReadOnlyContext);
+  useEffect(() => {
+    editorRef.current?.setReadOnly(readOnly);
+  }, [readOnly]);
 
   // Controlled reset: re-checked every render (cheap ref reads) rather
   // than through a dependency array, since `value` itself isn't a prop of
@@ -382,6 +401,7 @@ function VoidPortal({ id, type, container }: { id: string; type: string; contain
     (a, b) => a === b,
   );
   const selected = useEditorState((state) => !!state.selection && state.selection.type === "block" && state.selection.ids.includes(id));
+  const readOnly = useContext(ReadOnlyContext);
 
   if (!editor || !record) return null;
   const Renderer = ctx.renderersRef.current[type];
@@ -398,7 +418,7 @@ function VoidPortal({ id, type, container }: { id: string; type: string; contain
   return createPortal(
     <ErrorBoundary>
       <Suspense fallback={null}>
-        <Renderer block={block} editor={editor} selected={selected} updateProps={updateProps} locale={locale} />
+        <Renderer block={block} editor={editor} selected={selected} updateProps={updateProps} locale={locale} readOnly={readOnly} />
       </Suspense>
     </ErrorBoundary>,
     container,

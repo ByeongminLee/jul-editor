@@ -10,7 +10,7 @@ import type { ComponentPropsWithoutRef, KeyboardEvent, MouseEvent } from "react"
 import { createContext, forwardRef, useContext, useEffect, useRef } from "react";
 import { LabelsContext, useEditorContext } from "./context.js";
 import { Slot, mergeRefs } from "./slot.js";
-import { useActiveMarks, useBlockType, useCanApplyMarks, useCommands, useEditor, useEditorState } from "./hooks.js";
+import { useActiveMarks, useBlockType, useCanApplyMarks, useCommands, useEditor, useEditorState, useReadOnly } from "./hooks.js";
 import type { Labels } from "./labels.js";
 
 export interface ToolbarClassNames { container?: string; button?: string; text?: string }
@@ -262,6 +262,7 @@ export const EditorToolbar = /* @__PURE__ */ forwardRef<HTMLDivElement, EditorTo
 ) {
   useEditorContext("Editor.Toolbar");
   const labels = useContext(LabelsContext);
+  const readOnly = useReadOnly();
   const localRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -309,6 +310,8 @@ export const EditorToolbar = /* @__PURE__ */ forwardRef<HTMLDivElement, EditorTo
   }
 
   const classes = typeof className === "object" ? className : {};
+  // Read-only: every formatting action would be refused, so the bar is not drawn at all.
+  if (readOnly) return null;
   return (
     <ToolbarClassesContext.Provider value={classes}>
       <div ref={mergeRefs(ref, localRef)} role="toolbar" data-jul-editor-keep-selection="" aria-label={ariaLabel ?? labels.toolbarFormatting} onKeyDown={onToolbarKeyDown} {...props} className={typeof className === "string" ? className : classes.container}>

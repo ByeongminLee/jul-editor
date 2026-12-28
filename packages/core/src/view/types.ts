@@ -22,6 +22,8 @@ export interface CreateViewOptions {
   state: EditorState;
   registry: Registry;
   dispatch: Dispatch;
+  /** Read-only from the start (see View.setReadOnly). Default false. */
+  readOnly?: boolean;
   /** A SEPARATE dispatch used only for an upload's own completion patch (fill
    * in `src`/`assetId` once `onUpload` resolves) -- must update state/render
    * WITHOUT pushing its own undo step, so one undo of the insertion removes
@@ -85,6 +87,11 @@ export interface View {
    * already calls it internally at the right times); createEditor's
    * `commitAndSync` calls it before every programmatic command. */
   flushPendingComposition(): void;
+  /** Read-only switch. While true the root is contenteditable=false with aria-readonly, and the
+   * view swallows typing, IME, paste, cut, drop and edit keys before they reach the model. Selection,
+   * copy, links and remote commits (setState) still work. Flips without remounting. */
+  setReadOnly(readOnly: boolean): void;
+  isReadOnly(): boolean;
   /** True while `blockId` is the block actively under IME composition --
    * mirrors `ViewRenderCtx.isComposing` (render.ts), exposed here for a
    * consumer outside the view (e.g. P2's highlight controller, editor.ts)

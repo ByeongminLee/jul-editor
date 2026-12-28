@@ -17,7 +17,7 @@ import type { Transaction } from "@jul-editor/core";
 import { tableGrid } from "@jul-editor/core";
 import { useCallback, useState } from "react";
 import { useEditorContext } from "../context.js";
-import { useEditor } from "../hooks.js";
+import { useEditor, useReadOnly } from "../hooks.js";
 
 export interface TableHoverRect {
   top: number;
@@ -65,6 +65,7 @@ function union(a: TableHoverRect, b: TableHoverRect): TableHoverRect {
 export function useTableHover(tableId: string | null): TableHoverHandle {
   const editor = useEditor();
   const ctx = useEditorContext("useTableHover");
+  const readOnly = useReadOnly();
   const [row, setHoverRow] = useState<number | null>(null);
   const [col, setHoverColumn] = useState<number | null>(null);
 
@@ -121,11 +122,12 @@ export function useTableHover(tableId: string | null): TableHoverHandle {
   const rowCount = grid.length;
   const colCount = grid[0]?.length ?? 0;
 
+  // Read-only: no insert handles are shown (the insert actions would be refused anyway).
   return {
-    row,
-    col,
-    rowRect,
-    colRect,
+    row: readOnly ? null : row,
+    col: readOnly ? null : col,
+    rowRect: readOnly ? null : rowRect,
+    colRect: readOnly ? null : colRect,
     setHoverRow,
     setHoverColumn,
     insertRowAbove() {

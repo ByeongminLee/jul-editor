@@ -19,6 +19,9 @@ export interface VoidRendererProps {
   selected: boolean;
   updateProps: (patch: Record<string, Json | undefined>) => void;
   locale?: Locale;
+  /** True while the enclosing <Editor readOnly> is read-only: hide edit controls (the same
+   * contract the saved-document view passes as `readOnly: true`). */
+  readOnly?: boolean;
 }
 
 /** getSnapshot/subscribe pair for the current EditorState, usable before the
@@ -146,6 +149,9 @@ export interface EditorContextValue {
   lastEmittedDocRef: { current: Doc | undefined };
   /** onChange values awaiting the controlled parent's latest value. */
   pendingDocsRef: { current: WeakSet<Doc> };
+  /** Read once, when the core editor is created; later changes reach it through
+   * ReadOnlyContext + editor.setReadOnly (see EditorContent). */
+  readOnlyRef: { current: boolean };
   /** An already-constructed core Editor. Its existing root remains mounted
    * outside Editor.Content, while toolbar, menu, drag, and hook behavior bind
    * to that root through getRoot(). */
@@ -172,3 +178,7 @@ export function useEditorContext(hookName: string): EditorContextValue {
 export const LabelsContext = /* @__PURE__ */ createContext<Labels>(EN_LABELS);
 
 export const LocaleContext = /* @__PURE__ */ createContext<Locale>("en");
+
+/** `<Editor readOnly>`. Its own context, not part of EditorContext, for the same reason as
+ * LabelsContext: flipping it must not recreate the core editor. */
+export const ReadOnlyContext = /* @__PURE__ */ createContext<boolean>(false);

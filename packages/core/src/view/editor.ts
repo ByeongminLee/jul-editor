@@ -68,6 +68,9 @@ export interface CreateEditorOptions {
    * on its content element -- see view/render.ts's EMPTY_ATTR/FOCUSED_ATTR
    * doc comments for the CSS recipe a host uses to actually show it. */
   placeholder?: string | ((block: Block) => string);
+  /** Start read-only: typing, paste, drop, undo/redo and every document edit are refused, while
+   * selection, copy, links and `applyRemote`/`setDoc` still work. See Editor.setReadOnly. */
+  readOnly?: boolean;
 }
 
 export interface EditorPlugin {
@@ -227,6 +230,11 @@ export interface Editor {
    * IME/selection (see view/inline-decorations.ts). */
   setDecorations(key: string, decorations: readonly Decoration[]): void;
   getDecorations(key: string): readonly Decoration[];
+  /** Switches read-only on or off without recreating the editor or losing its document, history or
+   * selection. While on, every edit is refused at dispatch (a rejected transaction leaves the state
+   * and history untouched). Turning it on first lands any composition in progress. */
+  setReadOnly(readOnly: boolean): void;
+  isReadOnly(): boolean;
   destroy(): void;
 }
 
@@ -306,14 +314,19 @@ export function createEditor(options: CreateEditorOptions): Editor {
   // one-shot "the interaction layer's NEXT dispatch is a typing burst
   // character" signal -- see Extensions.mergeIntent's own doc comment.
   const mergeIntent = { current: false };
+  // Read-only is mirrored here (not only on the view) so the dispatch path reads one plain flag.
+  let readOnly = options.readOnly ?? false;
 
   function dispatch(build: (tx: Transaction) => Transaction, opts?: { mergeable?: boolean }): TransactionResult {
     const before = state;
     const tx = createTransaction(before, registry);
     const result = build(tx).commit();
-    state = result.state;
     const typingIntent = mergeIntent.current;
     mergeIntent.current = false; // one-shot: never leaks into a later, unrelated dispatch
+    // Read-only refuses any transaction that would change the document. A selection-only one still
+    // goes through (it changes no ops, so it is not refused here).
+    if (readOnly && result.changedIds.size > 0) return { state: before, changedIds: new Set<string>(), inverseOps: [] };
+    state = result.state;
     if (result.changedIds.size > 0) history.push({ before, after: result.state, changedIds: result.changedIds }, mergeInfo(result, typingIntent, opts?.mergeable));
     return result;
   }
@@ -385,6 +398,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
 
   const commands: Editor["commands"] = {
     undo() {
+      if (readOnly) return;
       const entry = history.undo();
       if (!entry) return;
       state = entry.state;
@@ -395,6 +409,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
       extensions.suggestions.notifyTextChange();
     },
     redo() {
+      if (readOnly) return;
       const entry = history.redo();
       if (!entry) return;
       state = entry.state;
@@ -689,6 +704,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
     createFileBlock: options.createFileBlock,
     rehostExternalImages: options.rehostExternalImages,
     placeholder: options.placeholder,
+    readOnly,
   });
 
   // P2: view.onCommit already fires for every commit path (runDispatch/
@@ -719,6 +735,14 @@ export function createEditor(options: CreateEditorOptions): Editor {
   return {
     getRoot: () => element,
     getRegistry: () => registry,
+    isReadOnly: () => readOnly,
+    setReadOnly(next) {
+      if (next === readOnly) return;
+      // The view lands a composition still in progress before it locks, while `readOnly` is still
+      // false here, so that last edit goes through.
+      view.setReadOnly(next);
+      readOnly = next;
+    },
     applyRemote(ops, opts) {
       // land any pending IME text FIRST (its own commit is a normal local one)
       // so the remote ops apply on top of the composed text.

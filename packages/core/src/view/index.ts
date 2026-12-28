@@ -69,6 +69,37 @@ export function createView(options: CreateViewOptions): View {
   const decorationSet = new DecorationSet();
   renderCtx.decorations = decorationSet;
 
+  // Read-only mode. The root stops being editable (contenteditable=false), so the browser itself
+  // produces no typing, paste, cut, drop or IME. The guard below also swallows the events a
+  // programmatic or keyboard path could still raise, so no edit reaches the model. Selection,
+  // copy, links and remote commits (setState) are not blocked.
+  let readOnly = options.readOnly ?? false;
+  function applyEditability(): void {
+    if (readOnly) {
+      root.setAttribute("contenteditable", "false");
+      root.setAttribute("aria-readonly", "true");
+      root.setAttribute("tabindex", "0"); // a non-editable root is not focusable by itself; keeps keyboard users able to reach it
+    } else {
+      root.setAttribute("contenteditable", "true");
+      root.removeAttribute("aria-readonly");
+      root.removeAttribute("tabindex");
+    }
+  }
+  // Keys that still do their job read-only: caret/selection movement, Escape, select-all and copy.
+  // Everything else stops here, so Tab and Enter keep their default focus behaviour.
+  const READ_ONLY_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Escape"]);
+  function blockWhileReadOnly(e: Event): void {
+    if (!readOnly) return;
+    if (e.type === "keydown") {
+      const ke = e as KeyboardEvent;
+      if (READ_ONLY_KEYS.has(ke.key) || ((ke.metaKey || ke.ctrlKey) && /^[ac]$/i.test(ke.key))) return;
+      e.stopImmediatePropagation(); // no preventDefault: default focus/scroll behaviour stays
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
   function render(forceIds?: ReadonlySet<string>): void {
     renderCtx.forceIds = forceIds;
     renderAll(root, currentState.store, renderCtx);
@@ -205,13 +236,17 @@ export function createView(options: CreateViewOptions): View {
   root.addEventListener("focus", onRootFocus);
 
   applyRootStyle(root);
-  root.setAttribute("contenteditable", "true");
+  applyEditability();
   root.setAttribute("data-jul-editor-root", "");
   root.setAttribute("role", "textbox");
   root.setAttribute("aria-multiline", "true");
 
   render();
   restoreSelection();
+
+  // Registered before attachInteraction/attachClipboard, so in the capture phase this runs first
+  // on the root and can stop those handlers.
+  for (const type of ["beforeinput", "compositionstart", "paste", "cut", "drop", "dragover", "keydown"]) root.addEventListener(type, blockWhileReadOnly, true);
 
   interaction = attachInteraction({
     root,
@@ -257,6 +292,15 @@ export function createView(options: CreateViewOptions): View {
       emitter.emit({ state: currentState, changedIds: changedIds ?? new Set() });
     },
     onCommit: (listener: (info: CommitInfo) => void) => emitter.onCommit(listener),
+    isReadOnly: () => readOnly,
+    setReadOnly(next) {
+      if (next === readOnly) return;
+      // Land any composition already in progress while it is still editable, so the lock never
+      // strands half a composed word in the DOM only.
+      if (next) interaction?.flush();
+      readOnly = next;
+      applyEditability();
+    },
     flushPendingComposition() {
       interaction?.flush();
     },
@@ -272,8 +316,8 @@ export function createView(options: CreateViewOptions): View {
     getDecorations: (key) => decorationSet.get(key),
     getUploadState: (blockId) => clipboard.uploadRegistry.get(blockId),
     retryUpload: (blockId) => clipboard.retryUpload(blockId),
-    insertFiles: (files) => clipboard.insertFiles(files),
-    attachUpload: (blockId, file) => clipboard.attachUpload(blockId, file),
+    insertFiles: (files) => (readOnly ? [] : clipboard.insertFiles(files)),
+    attachUpload: (blockId, file) => (readOnly ? false : clipboard.attachUpload(blockId, file)),
     getUploadPreview: (id) => clipboard.uploadRegistry.getPreview(id),
     getPendingUploads: () => clipboard.getPendingUploads(),
     uploadPending: () => clipboard.uploadPending(),
@@ -290,9 +334,12 @@ export function createView(options: CreateViewOptions): View {
       for (const els of blockEls.values()) els.voidDestroy?.();
       blockEls.clear();
       root.removeAttribute("contenteditable");
+      root.removeAttribute("aria-readonly");
+      root.removeAttribute("tabindex");
       root.removeAttribute("data-jul-editor-root");
       root.removeAttribute("role");
       root.removeAttribute("aria-multiline");
+      for (const type of ["beforeinput", "compositionstart", "paste", "cut", "drop", "dragover", "keydown"]) root.removeEventListener(type, blockWhileReadOnly, true);
     },
   };
 }
