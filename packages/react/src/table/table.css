@@ -87,7 +87,7 @@
 [data-type="tableCell"][data-jul-editor-block-bg="red"] { --jul-cell-current: var(--jul-cell-red); }
 
 /* ---- table: a scroll container around one CSS grid (wide and long tables scroll inside themselves) ---- */
-/* The core sets only custom properties: --jul-row on each row, --jul-col/--jul-colspan/--jul-rowspan on each
+/* The core sets only custom properties: --jul-row (and --jul-row-height when set) on each row, --jul-col/--jul-colspan/--jul-rowspan on each
  * cell, --jul-tracks (one track per column: "88px auto") on the table. This file decides the layout. */
 [data-type="table"] {
   display: block;
@@ -103,7 +103,7 @@
 [data-type="table"] > [data-jul-editor-children] {
   display: grid;
   grid-template-columns: var(--jul-tracks, auto);
-  width: max-content; /* as wide as its columns: a stored width is then shown exactly, not stretched to fill the host */
+  width: fit-content; /* a stored width is shown exactly (never stretched to fill the host); automatic columns wrap to the host's width */
   border-top: 1px solid var(--jul-table-line);
   border-left: 1px solid var(--jul-table-line);
 }
@@ -140,6 +140,16 @@
 /* The read-only view's header cells are native <th>: drop the browser's bold and centering, so they look like the
  * editor's. No specificity, so any host or sticky-header rule still wins. */
 :where(th[data-type="tableCell"]) { font-weight: inherit; text-align: inherit; }
+
+/* A row has no box of its own, so an empty item in its grid row holds a set height. It works for a row fully covered by
+ * merged cells too, and the row still grows with its content. */
+[data-type="tableRow"][style*="--jul-row-height"]::after {
+  content: "";
+  grid-row: var(--jul-row);
+  grid-column: 1;
+  min-height: var(--jul-row-height);
+  pointer-events: none;
+}
 
 /* ---- row numbers: computed by the view (data-jul-editor-row-number), drawn here as a placed grid item ---- */
 [data-type="table"][data-jul-editor-row-numbers] [data-type="tableRow"]::before {

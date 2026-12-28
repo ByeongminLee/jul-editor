@@ -89,7 +89,8 @@ export function createView(options: CreateViewOptions): View {
       const text = shownTextOf(el);
       const status = mentionDisplayStatus(el.getAttribute(MENTION_KIND_ATTR) ?? "", el.getAttribute(MENTION_ID_ATTR) ?? "");
       if (el.getAttribute(MENTION_SHOWN_ATTR) === text && el.getAttribute("data-state") === status) continue;
-      if (caretIn(el)) {
+      // a name the reader may no longer see goes at once, wherever the caret is
+      if (caretIn(el) && (compose.active || (status !== "noAccess" && status !== "deleted"))) {
         deferredMentions.add(el);
         continue;
       }

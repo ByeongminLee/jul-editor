@@ -4,6 +4,7 @@ import { applyOp } from "./ops.js";
 import { createHistory } from "./history.js";
 import type { PushOptions } from "./history.js";
 import { para, r, storeFrom } from "./test-helpers.js";
+import { tableGrid } from "./table.js";
 import { createTransaction } from "./transaction.js";
 import type { Transaction } from "./transaction.js";
 import type { EditorState, Op } from "./types.js";
@@ -274,5 +275,53 @@ describe("undo around a remote or local conversion to code", () => {
     s.remote(del("a", 0, 1));
     s.undo();
     expect(s.store.records.get("a")).toMatchObject({ type: "paragraph", content: [{ text: "bc" }, chip, { text: "xyz" }] });
+  });
+});
+
+describe("undo keeps characters, values and tables whole", () => {
+  const linkTo = (href: string) => ({ type: "link", attrs: { href } });
+
+  it("does not split an emoji that shares half of its code with the one it replaced", () => {
+    const s = session(para("a", "a\u{1F600}b"));
+    s.local((tx) => tx.replaceContent("a", 1, 3, [{ type: "text", text: "\u{1F601}" }]));
+    s.remote(del("a", 1, 3));
+    s.undo();
+    expect(s.text("a")).toBe("a\u{1F600}b");
+  });
+
+  it("keeps the link address a collaborator set after mine", () => {
+    const s = session({ id: "a", type: "paragraph", props: {}, content: [{ type: "text", text: "link", marks: [linkTo("https://a.example")] }] });
+    s.local((tx) => tx.replaceContent("a", 0, 4, [{ type: "text", text: "link", marks: [linkTo("https://b.example")] }]));
+    s.remote({ type: "replaceContent", id: "a", from: 0, to: 4, inlines: [{ type: "text", text: "link", marks: [linkTo("https://c.example")] }] });
+    s.undo();
+    expect(s.store.records.get("a")!.content).toEqual([{ type: "text", text: "link", marks: [linkTo("https://c.example")] }]);
+  });
+
+  it("takes a very long remote insertion, and undoes next to it in linear time", () => {
+    const s = session(para("a", "ab"), para("b", "x"));
+    s.local((tx) => tx.insertText({ blockId: "a", offset: 1 }, "me"));
+    s.remote(ins("a", 2, "y".repeat(150_000)));
+    const start = performance.now();
+    s.undo();
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(s.store.records.get("a")!.content).toEqual([{ type: "text", text: `a${"y".repeat(150_000)}b` }]);
+  });
+
+  it("keeps a split cell a collaborator wrote in, without making its row wider", () => {
+    const cell = (id: string, text: string, colspan?: number): Block => ({ id, type: "tableCell", props: colspan ? { colspan } : {}, content: text ? [{ type: "text", text }] : [] });
+    const s = session({ id: "t", type: "table", props: {}, children: [
+      { id: "r1", type: "tableRow", props: {}, children: [cell("m", "m", 2), cell("c", "c")] },
+      { id: "r2", type: "tableRow", props: {}, children: [cell("d", "d"), cell("e", "e"), cell("f", "f")] },
+    ] });
+    const pasted: Block = { id: "p", type: "table", props: {}, children: [{ id: "pr", type: "tableRow", props: {}, children: [cell("p1", "1"), cell("p2", "2")] }] };
+    s.local((tx) => tx.pasteFragment({ type: "cells", tableId: "t", anchor: [0, 0], focus: [0, 0] }, [pasted]));
+    const row = () => s.store.records.get("r1")!.childIds;
+    expect(row()).toHaveLength(3);
+    s.remote(ins(row()[1]!, 1, " theirs"));
+    s.undo();
+    expect(row()).toHaveLength(3);
+    expect(tableGrid(s.store, r, "t").map((cells) => cells.length)).toEqual([3, 3]);
+    expect(s.text("m")).toBe("m");
+    expect(s.text(row()[1]!)).toContain("theirs");
   });
 });

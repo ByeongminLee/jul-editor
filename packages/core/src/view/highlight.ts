@@ -25,6 +25,11 @@ import type { Registry } from "../model/schema.js";
 import { plainTextOf } from "./inline-dom.js";
 import { findContentEl } from "./dom.js";
 import type { EditorState } from "../store/types.js";
+import { clearAllForInstance, clearContribution, highlightApiSupported, setContribution } from "./highlight/registry.js";
+import { collectTextNodes, mapRangeToDOM } from "./highlight/dom-ranges.js";
+
+export { collectTextNodes, mapRangeToDOM } from "./highlight/dom-ranges.js";
+export type { TextNodeSpan } from "./highlight/dom-ranges.js";
 
 export const HIGHLIGHT_TOKENS = [
   "keyword",
@@ -54,158 +59,16 @@ export interface HighlightRange {
 }
 
 export interface Highlighter {
-  highlight(code: string, language: string): HighlightRange[] | Promise<HighlightRange[]>;
+  /** `key` is stable for one code block across re-highlights and differs
+   * between code blocks, so a stateful highlighter can cache per block. */
+  highlight(code: string, language: string, key?: string): HighlightRange[] | Promise<HighlightRange[]>;
+  /** Called once per key the controller handed to `highlight`, when that
+   * code block is removed or converted, on destroy, and when the highlighter
+   * is replaced via setHighlighter. */
+  release?(key: string): void;
 }
 
 const DEBOUNCE_MS = 50;
-
-// TypeScript's bundled lib.dom.d.ts (as of 5.9) only models `Highlight` as a
-// read-only `{priority, type, forEach}` bag and `HighlightRegistry` as a bare
-// `{forEach}` -- neither exposes the real spec's Set-like (`add`/`delete`)
-// and Map-like (`set`/`get`/`delete`) members `CSS.highlights.set(name, h)`/
-// `h.add(range)` actually have at runtime. Rather than risk a global
-// `declare global` augmentation colliding with another package's own lib
-// typings, these two narrow local shapes are cast to at the two call sites
-// that need them.
-interface HighlightSet {
-  add(range: Range): void;
-  delete(range: Range): boolean;
-}
-interface HighlightRegistryMap {
-  set(name: string, highlight: Highlight): void;
-  get(name: string): Highlight | undefined;
-}
-
-function highlightApiSupported(): boolean {
-  return typeof CSS !== "undefined" && typeof CSS.highlights !== "undefined" && typeof Highlight !== "undefined";
-}
-
-// --- Document-scoped Highlight registry -----------------------------------
-// `CSS.highlights` is global per-Document, not per-element -- several
-// createView/createEditor instances on the same page (or several codeBlocks
-// in one editor) must contribute Ranges to the SAME `Highlight` object per
-// token name without one instance's update ever deleting another's Ranges.
-// `contributions` tracks exactly which Range objects each (editor-instance,
-// block-id) key has added, so `setContribution` can remove precisely those
-// (and only those) before adding the replacement set.
-interface DocRegistry {
-  highlights: Map<string, Highlight>;
-  contributions: Map<string, Map<string, Range[]>>;
-}
-const registries = new WeakMap<Document, DocRegistry>();
-
-function getRegistry(doc: Document): DocRegistry {
-  let reg = registries.get(doc);
-  if (!reg) {
-    reg = { highlights: new Map(), contributions: new Map() };
-    registries.set(doc, reg);
-  }
-  return reg;
-}
-
-function highlightFor(reg: DocRegistry, token: string): Highlight {
-  let h = reg.highlights.get(token);
-  if (!h) {
-    h = new Highlight();
-    reg.highlights.set(token, h);
-    (CSS.highlights as unknown as HighlightRegistryMap).set(`jul-editor-${token}`, h);
-  }
-  return h;
-}
-
-function setContribution(doc: Document, key: string, next: Map<string, Range[]>): void {
-  const reg = getRegistry(doc);
-  const prev = reg.contributions.get(key);
-  if (prev) {
-    for (const [token, ranges] of prev) {
-      const h = reg.highlights.get(token);
-      if (!h) continue;
-      const set = h as unknown as HighlightSet;
-      for (const r of ranges) set.delete(r);
-    }
-  }
-  for (const [token, ranges] of next) {
-    const h = highlightFor(reg, token) as unknown as HighlightSet;
-    for (const r of ranges) h.add(r);
-  }
-  if (next.size > 0) reg.contributions.set(key, next);
-  else reg.contributions.delete(key);
-}
-
-function clearContribution(doc: Document, key: string): void {
-  setContribution(doc, key, new Map());
-}
-
-function clearAllForInstance(doc: Document, instanceKey: string): void {
-  const reg = registries.get(doc);
-  if (!reg) return;
-  const prefix = `${instanceKey}:`;
-  for (const key of Array.from(reg.contributions.keys())) {
-    if (key.startsWith(prefix)) clearContribution(doc, key);
-  }
-}
-
-// --- Offset -> DOM Range mapping -------------------------------------------
-
-export interface TextNodeSpan {
-  node: Text;
-  start: number;
-  end: number;
-}
-
-/** Flattens a content div's Text nodes in document order, each tagged with
- * its [start,end) offset into the div's own plain text (matching
- * `plainTextOf`'s concatenation order) -- mirrors render.ts's `domPlainText`
- * walk (skip `<br>`, recurse into everything else) so offsets always agree
- * with what was actually rendered, whether the code has marks/mentions
- * wrapping it or not. */
-export function collectTextNodes(root: HTMLElement): TextNodeSpan[] {
-  const out: TextNodeSpan[] = [];
-  let pos = 0;
-  function walk(node: Node): void {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const len = (node as Text).data.length;
-      if (len > 0) out.push({ node: node as Text, start: pos, end: pos + len });
-      pos += len;
-      return;
-    }
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as HTMLElement;
-      if (el.tagName === "BR") return;
-      for (const c of Array.from(el.childNodes)) walk(c);
-    }
-  }
-  for (const c of Array.from(root.childNodes)) walk(c);
-  return out;
-}
-
-function locate(spans: readonly TextNodeSpan[], offset: number): { node: Text; offset: number } | null {
-  for (const s of spans) {
-    if (offset >= s.start && offset <= s.end) return { node: s.node, offset: offset - s.start };
-  }
-  return null;
-}
-
-/** Builds a real DOM `Range` for a [from,to) plain-text offset pair, possibly
- * spanning several Text nodes (adjacent marked runs). Returns null for an
- * empty/out-of-bounds range rather than throwing -- a highlighter's own
- * ranges are untrusted input the DOM may have already moved on from by the
- * time this runs (async highlight, debounced against a live-edited block). */
-export function mapRangeToDOM(doc: Document, spans: readonly TextNodeSpan[], from: number, to: number): Range | null {
-  if (from >= to) return null;
-  const start = locate(spans, from);
-  const end = locate(spans, to);
-  if (!start || !end) return null;
-  const range = doc.createRange();
-  try {
-    range.setStart(start.node, start.offset);
-    range.setEnd(end.node, end.offset);
-  } catch {
-    return null;
-  }
-  if (range.collapsed) return null;
-  return range;
-}
 
 // --- Controller -------------------------------------------------------------
 
@@ -240,6 +103,9 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
   let destroyed = false;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const seq = new Map<string, number>(); // per-block: invalidates a stale (superseded or out-of-order) async result
+  let seqCounter = 0; // global, so a seq value is never reused for the same block after clearBlock
+  // Blocks whose keys were passed to the current highlighter.
+  const handed = new Set<string>();
 
   function isCodeBlock(type: string): boolean {
     return registry.blocks.get(type)?.content === "code";
@@ -259,24 +125,45 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
     }
   }
 
+  function releaseBlock(id: string): void {
+    if (!handed.delete(id)) return;
+    try {
+      highlighter?.release?.(`${instanceKey}:${id}`);
+    } catch {
+      // A plugin error during cleanup must not interrupt an editor commit or teardown.
+    }
+  }
+
   function clearBlock(id: string): void {
     clearTimer(id);
+    seq.delete(id);
     clearContribution(root.ownerDocument, `${instanceKey}:${id}`);
+    releaseBlock(id);
+  }
+
+  function reset(): void {
+    for (const t of timers.values()) clearTimeout(t);
+    timers.clear();
+    seq.clear();
+    for (const id of handed) releaseBlock(id);
+    clearAllForInstance(root.ownerDocument, instanceKey);
   }
 
   function schedule(id: string): void {
     if (destroyed || !highlighter || !highlightApiSupported()) return;
     clearTimer(id);
+    const version = ++seqCounter;
+    seq.set(id, version);
     timers.set(
       id,
       setTimeout(() => {
         timers.delete(id);
-        run(id);
+        run(id, version);
       }, DEBOUNCE_MS),
     );
   }
 
-  function run(id: string): void {
+  function run(id: string, version: number): void {
     if (destroyed || !highlighter) return;
     // a scheduled pass that lands mid-IME-composition can't touch the
     // DOM (the browser's own composition owns it) -- reschedule instead of
@@ -293,25 +180,28 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
     if (!rec || !isCodeBlock(rec.type)) return;
     const code = plainTextOf(rec.content ?? []);
     const language = (getProp({ id: rec.id, type: rec.type, props: rec.props }, "language", registry) as string | undefined) ?? "";
-    const mySeq = (seq.get(id) ?? 0) + 1;
-    seq.set(id, mySeq);
     const activeHighlighter = highlighter;
-    Promise.resolve()
-      .then(() => activeHighlighter.highlight(code, language))
+    const key = `${instanceKey}:${id}`;
+    handed.add(id);
+    // the executor turns a synchronous throw from highlight() into a rejection
+    new Promise<HighlightRange[]>((resolve) => resolve(activeHighlighter.highlight(code, language, key)))
       .then((ranges) => {
-        if (destroyed || highlighter !== activeHighlighter || seq.get(id) !== mySeq) return; // superseded
+        if (seq.get(id) !== version) return;
+        if (isComposing(id)) {
+          schedule(id);
+          return;
+        }
         applyRanges(id, ranges);
       })
       .catch(() => {
-        // A broken/throwing highlighter must never break editing --
-        // it just leaves this block unhighlighted.
+        if (seq.get(id) === version) clearContribution(root.ownerDocument, key);
       });
   }
 
   function applyRanges(id: string, ranges: HighlightRange[]): void {
     const key = `${instanceKey}:${id}`;
     const doc = root.ownerDocument;
-    if (!highlightApiSupported()) {
+    if (ranges.length === 0 || !highlightApiSupported()) {
       clearContribution(doc, key);
       return;
     }
@@ -335,19 +225,17 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
 
   return {
     setHighlighter(next) {
-      for (const t of timers.values()) clearTimeout(t);
-      timers.clear();
+      if (destroyed) return;
+      reset();
       highlighter = next;
-      if (!next) {
-        clearAllForInstance(root.ownerDocument, instanceKey);
-        return;
-      }
-      for (const id of codeBlockIds()) schedule(id);
+      if (next) for (const id of codeBlockIds()) schedule(id);
     },
     onCommit(changedIds) {
       if (!highlighter) return;
       if (!changedIds) {
-        for (const id of codeBlockIds()) schedule(id);
+        const live = new Set(codeBlockIds());
+        for (const id of seq.keys()) if (!live.has(id)) clearBlock(id);
+        for (const id of live) schedule(id);
         return;
       }
       const { store } = getState();
@@ -367,9 +255,8 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
     },
     destroy() {
       destroyed = true;
-      for (const t of timers.values()) clearTimeout(t);
-      timers.clear();
-      clearAllForInstance(root.ownerDocument, instanceKey);
+      reset();
+      highlighter = null;
     },
   };
 }

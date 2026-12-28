@@ -64,6 +64,20 @@ describe("table toMarkdown (lossy 'table-span')", () => {
 });
 
 describe("table toHTML (real colspan/rowspan attributes)", () => {
+  it("preserves row heights across an HTML round trip", () => {
+    const source = mergedDoc();
+    source.blocks[0]!.children![1]!.props.height = 84;
+    const table = fromHTML(toHTML(source)).doc.blocks[0]!;
+    expect(table.children![1]!.props.height).toBe(84);
+  });
+
+  it("ignores dimensions that are not positive pixels", () => {
+    const html = '<table><colgroup><col style="width:30%"></colgroup><tr style="height:0px"><td>x</td></tr></table>';
+    const table = fromHTML(html).doc.blocks[0]!;
+    expect(table.children![0]!.children![0]!.props.width).toBeUndefined();
+    expect(table.children![0]!.props.height).toBeUndefined();
+  });
+
   it("emits colspan/rowspan only on the anchor, skips covered positions entirely", () => {
     const html = toHTML(mergedDoc());
     expect(html).toContain('colspan="2"');
@@ -259,4 +273,11 @@ describe("column widths under a merged title row", () => {
     expect(table.children![0]!.children![0]!.props.width).toBeUndefined();
     expect(table.children![1]!.children![0]!.props.width).toBe(150);
   });
+});
+
+it("reports a row height that Markdown cannot keep", () => {
+  const cell = (id: string): Block => ({ id, type: "tableCell", props: {}, content: [{ type: "text", text: id }] });
+  const rows: Block[] = [{ id: "r1", type: "tableRow", props: {}, children: [cell("a")] }, { id: "r2", type: "tableRow", props: { height: 84 }, children: [cell("b")] }];
+  const { lossy } = toMarkdown({ version: 1, blocks: [{ id: "t", type: "table", props: {}, children: rows }] });
+  expect(lossy).toEqual([expect.objectContaining({ blockId: "r2", reason: "row-height" })]);
 });

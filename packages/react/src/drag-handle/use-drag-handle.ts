@@ -14,121 +14,22 @@
 // Hover tracking uses pointermove; the selected block id is subscribed to so
 // keyboard users can reach the handle before any pointer activity. The
 // selector stays equal while typing in the same block, avoiding rerenders.
-import type { Editor as CoreEditor, Store } from "@jul-editor/core";
-import { cellPosition, comparePreOrder, resolveMoveTarget } from "@jul-editor/core";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useEditor, useEditorState, useReadOnly } from "../hooks.js";
 import { LabelsContext, useEditorContext } from "../context.js";
-import { computeDropTarget, dropIndicatorRect as computeIndicatorRect } from "./drop-target.js";
-import type { DropTarget } from "./drop-target.js";
+import { dropIndicatorRect as computeIndicatorRect } from "./drop-target.js";
+import type { DragHandleProps, DragIndicatorRect, DragState, UseDragHandleResult } from "./types.js";
+import { HANDLE_GUTTER_PX, blockHandleIsVisible, dragIdsFor, menuOpen, movePreservingOrder, pointerDropTarget, refocusEditor, selectedHandleBlock } from "./helpers.js";
 
 export type { DropTarget, MoveBlockPlacement } from "./drop-target.js";
-
-/** How far left of the text the fixed handle's gutter reaches. */
-const HANDLE_GUTTER_PX = 64;
-
-function menuOpen(handle: HTMLElement | null): boolean {
-  return handle?.getAttribute("aria-expanded") === "true";
-}
-
-interface DragState {
-  mode: "pointer" | "keyboard";
-  /** Doc-order ids being moved together (a multi-block selection drags as a
-   * set, "in order"). */
-  ids: string[];
-  /** Only ever set in pointer mode (a live preview before the drop commits);
-   * keyboard mode commits each arrow step immediately instead, same as core's
-   * own Mod+Shift+Arrow. */
-  dropTarget: DropTarget | null;
-  /** Keyboard mode only: how many arrow-step moves have committed so far in
-   * this pick-up -- Escape undoes exactly this many. */
-  steps: number;
-}
-
-export interface DragHandleProps {
-  tabIndex: 0;
-  role: "button";
-  "aria-roledescription": string;
-  "aria-pressed": boolean;
-  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
-  onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
-  /** Spread it onto the handle element. A handle rendered conditionally (on `blockId`/`rect`) can be unmounted and re-created
-   * by the re-render a keyboard move causes; the replacement takes focus back so Space/Arrow keep driving the move. */
-  ref: (el: HTMLElement | null) => void;
-  /** Focusing the handle must not clear a block selection (core clears it when focus leaves the editor). */
-  "data-jul-editor-keep-selection": "";
-  /** Marks the handle as editor UI, so the hook treats a pointerdown / hover on it as "still in the
-   * editor" even when the handle is rendered outside the `<Editor.Content>` parent container. */
-  "data-jul-editor-drag-handle": "";
-}
-
-export interface DragIndicatorRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-export interface UseDragHandleResult {
-  /** The block the handle is currently attached to: hovered, or (while
-   * dragging) the first of the moving set. Null when nothing is hovered. */
-  blockId: string | null;
-  rect: DOMRect | null;
-  dragging: boolean;
-  dropTarget: DropTarget | null;
-  dropIndicatorRect: DragIndicatorRect | null;
-  /** ARIA live-region text -- render it into a `role="status"`/
-   * `aria-live="polite"` element (this hook has no markup of its own). */
-  announcement: string;
-  getHandleProps(): DragHandleProps;
-}
-
-function blockHandleIsVisible(rect: DOMRect, root: HTMLElement | null): boolean {
-  if (typeof window === "undefined") return false;
-  const rootRect = root?.getBoundingClientRect();
-  // The handle is fixed-position and 24px high. A selected block can remain
-  // in editor state after its canvas has scrolled out of view.
-  const handleTop = rect.top + 3;
-  if (rootRect?.height && (handleTop < rootRect.top || handleTop + 24 > rootRect.bottom)) return false;
-  // Keep the initial handle in the tab order even when the editor starts
-  // below the fold. Once the page scrolls, hide blocks outside the viewport.
-  return window.scrollY === 0 || (handleTop >= 0 && handleTop + 24 <= window.innerHeight);
-}
-
-function orderIdsByDoc(store: Store, ids: string[]): string[] {
-  return [...ids].sort((a, b) => comparePreOrder(store, a, b));
-}
-
-/** Moves every id in `ids` (already in doc order) to land consecutively at
- * `target`, in order, as ONE undo step -- see core's `Editor.moveBlocksTo`
- * (a multi-block drag used to chain one `moveBlockTo` commit
- * per id, so undoing a 3-block move took 3 undos; batched into a single
- * transaction in core now). */
-function movePreservingOrder(editor: CoreEditor, ids: string[], target: DropTarget): void {
-  editor.moveBlocksTo(ids, target);
-}
-
-/** Moves focus from the handle back into the editor root, re-applying the model selection (a bare focus() may drop the
- * caret at the root's start). Skipped when focus already moved elsewhere during the drag. */
-function refocusEditor(editor: CoreEditor, handle: HTMLElement): void {
-  const root = editor.getRoot();
-  const active = root.ownerDocument.activeElement;
-  if (active !== handle && active !== root.ownerDocument.body && active !== null) return;
-  const selection = editor.getState().selection;
-  root.focus({ preventScroll: true });
-  if (selection) editor.update((tx) => tx.setSelection(selection));
-}
+export type { DragHandleProps, DragIndicatorRect, UseDragHandleResult } from "./types.js";
 
 export function useDragHandle(): UseDragHandleResult {
   const editor = useEditor();
   const { registry, rootRef } = useEditorContext("useDragHandle");
   const readOnly = useReadOnly();
-  const selectedBlock = useEditorState((state) => {
-    const selection = state.selection;
-    const id = selection ? (selection.type === "text" ? selection.anchor.blockId : selection.type === "block" ? selection.ids[0] : selection.tableId) : state.store.rootIds[0];
-    return { id: id && state.store.records.get(id)?.type === "tableCell" ? (cellPosition(state.store, id)?.tableId ?? id) : (id ?? null), active: !!selection };
-  }, (a, b) => a.id === b.id && a.active === b.active);
+  const selectedBlock = useEditorState(selectedHandleBlock, (a, b) => a.id === b.id && a.active === b.active);
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -242,8 +143,7 @@ export function useDragHandle(): UseDragHandleResult {
     el.setPointerCapture?.(pointerId);
     el.focus();
 
-    const sel = ed.getState().selection;
-    const ids = sel?.type === "block" && sel.ids.includes(id) ? orderIdsByDoc(ed.getState().store, sel.ids) : [id];
+    const ids = dragIdsFor(ed, id);
     const { clientX, clientY } = e;
     let started = false;
 
@@ -258,24 +158,7 @@ export function useDragHandle(): UseDragHandleResult {
         setDragState(initial);
         setAnnouncement(ids.length > 1 ? labels.dragPickedUpMultiple.replace("{count}", String(ids.length)) : labels.dragPickedUp);
       }
-      const store = current.getState().store;
-      // Below the last block (inside the root's padding or past its bottom edge, within the text and its handle gutter)
-      // the drop goes to the end of the document.
-      const roots = store.rootIds;
-      const lastRect = roots.length ? current.getBlockRect(roots[roots.length - 1]!) : null;
-      const bounds = current.getRoot().getBoundingClientRect();
-      const below = !!lastRect && ev.clientY > lastRect.bottom && ev.clientX >= bounds.left - HANDLE_GUTTER_PX && ev.clientX <= bounds.right;
-      const alreadyLast = roots.slice(-ids.length).every((id) => ids.includes(id));
-      const end = below && !alreadyLast ? roots.filter((id) => !ids.includes(id)).at(-1) : undefined;
-      const hit = below ? null : current.getBlockAtPoint(ev.clientX, ev.clientY);
-      const candidate: DropTarget | null = end ? { targetId: end, placement: "after" }
-        : hit && !ids.includes(hit.id) ? computeDropTarget(hit.id, hit.rect, ev.clientX, ev.clientY) : null;
-      const valid = (target: DropTarget) => ids.every((id) => resolveMoveTarget(store, registry, id, target));
-      let target = candidate && valid(candidate) ? candidate : null;
-      if (!target && candidate?.placement === "child" && hit) {
-        const sibling = computeDropTarget(hit.id, hit.rect, hit.rect.left, ev.clientY);
-        if (valid(sibling)) target = sibling;
-      }
+      const target = pointerDropTarget(current, registry, ids, ev.clientX, ev.clientY);
       const state = dragRef.current;
       if (!state || state.mode !== "pointer") return;
       if (state.dropTarget?.targetId === target?.targetId && state.dropTarget?.placement === target?.placement) return;
@@ -349,8 +232,7 @@ export function useDragHandle(): UseDragHandleResult {
       }
       const id = blockIdRef.current;
       if (!ed || !id) return;
-      const sel = ed.getState().selection;
-      const ids = sel?.type === "block" && sel.ids.includes(id) ? orderIdsByDoc(ed.getState().store, sel.ids) : [id];
+      const ids = dragIdsFor(ed, id);
       const next: DragState = { mode: "keyboard", ids, dropTarget: null, steps: 0 };
       dragRef.current = next;
       setDragState(next);

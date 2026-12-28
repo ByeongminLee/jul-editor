@@ -93,6 +93,8 @@ table.toMarkdown = (block, ctx) => {
   if (widthsOf(block, ctx.registry).some((w) => w !== null)) ctx.lossy("column-width");
   if (getProp<boolean>(block, "stickyHeader", ctx.registry) === true || getProp<boolean>(block, "stickyFirstColumn", ctx.registry) === true) ctx.lossy("table-sticky");
 
+  for (const row of rows) if (numberProp(row.props?.height) !== undefined) ctx.pushLossy(row.id, "tableRow", "row-height");
+
   const grid = blockTableGrid(block, ctx.registry);
   const cols = grid[0]?.length ?? 0;
   let hasSpan = false;
@@ -132,6 +134,9 @@ table.toHTML = (block, ctx) => {
   if (rows.length === 0) return `<table data-jul-editor-type="table"${tableFlagAttrs(block, ctx.registry)}></table>`;
   const grid = blockTableGrid(block, ctx.registry);
 
+  const widths = widthsOf(block, ctx.registry);
+  const colgroup = widths.some((w) => w !== null) ? `<colgroup>${widths.map((w) => (w === null ? "<col>" : `<col style="width:${w}px">`)).join("")}</colgroup>` : "";
+
   const renderRow = (r: number, cellTag: string): string => {
     const row = grid[r] ?? [];
     const cells: string[] = [];
@@ -140,11 +145,11 @@ table.toHTML = (block, ctx) => {
       const attrs = (g.colspan > 1 ? ` colspan="${g.colspan}"` : "") + (g.rowspan > 1 ? ` rowspan="${g.rowspan}"` : "") + (g.bg ? ` data-jul-editor-block-bg="${g.bg}"` : "");
       cells.push(`<${cellTag}${attrs}>${renderInlineListHtml(g.content, ctx.registry, ctx)}</${cellTag}>`);
     }
-    return `<tr>${cells.join("")}</tr>`;
+    const height = rows[r]!.props.height;
+    const style = typeof height === "number" && Number.isFinite(height) && height > 0 ? ` style="height:${height}px"` : "";
+    return `<tr${style}>${cells.join("")}</tr>`;
   };
 
-  const widths = widthsOf(block, ctx.registry);
-  const colgroup = widths.some((w) => w !== null) ? `<colgroup>${widths.map((w) => (w === null ? "<col>" : `<col style="width:${w}px">`)).join("")}</colgroup>` : "";
   const thead = headerRow ? `<thead>${renderRow(0, "th")}</thead>` : "";
   const startBody = headerRow ? 1 : 0;
   let bodyRows = "";

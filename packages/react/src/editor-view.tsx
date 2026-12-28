@@ -1,6 +1,6 @@
 "use client";
 
-import { blockWrapperAttrs, COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createHighlightController, createRegistry, fromDoc, withResolvedMentionLabels, embedIframeSrc, getProp, isText, isVoidBlockSpec, sanitizeImageSource, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
+import { blockWrapperAttrs, COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createHighlightController, createRegistry, fromDoc, withResolvedMentionLabels, embedIframeSrc, getProp, isText, isVoidBlockSpec, sanitizeImageSource, rowHeightOf, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
 import type { Highlighter, TableLayout } from "@jul-editor/core";
 import type { Block, BlockSpec, Doc, InlineSpec, Json, MarkSpec, Registry } from "@jul-editor/core";
 import { useEffect, useId, useMemo, useRef } from "react";
@@ -40,6 +40,8 @@ export interface EditorViewProps {
   /** Highlight code blocks using the core editor's highlighter. */
   highlighter?: Highlighter;
   className?: string;
+  /** Number of the first item when rendering a slice of an ordered list. */
+  orderedListStart?: number;
 }
 
 const noUpdate = () => {};
@@ -133,9 +135,9 @@ function renderContent(content: Block["content"], registry: Registry): ReactNode
   return <>{renderPlainContent(content, registry)}{isText(last) && last.text.endsWith("\n") && <br />}</>;
 }
 
-function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], view: { locale: Locale; prefix: string; labels: Labels }, table?: TableRenderCtx): ReactNode {
+function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], view: { locale: Locale; prefix: string; labels: Labels }, table?: TableRenderCtx, orderedStart = 1): ReactNode {
   const { locale, prefix, labels } = view;
-  let ordered = 0;
+  let ordered = orderedStart - 1;
   return blocks.map((block, index) => {
     const list = block.type === "orderedListItem" || block.type === "bulletListItem" || block.type === "todoListItem";
     const first = list && blocks[index - 1]?.type !== block.type;
@@ -198,8 +200,9 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
       // Placement by custom properties (table.css lays the cells out as a grid). The header row carries an attribute for the sticky rules.
       const hasHeader = table?.hasHeader ?? true;
       const isHeader = !!table?.inHeader;
+      const height = rowHeightOf(block.props);
       const number = rowIdx === undefined || (hasHeader && rowIdx === 0) ? undefined : String(hasHeader ? rowIdx : rowIdx + 1);
-      return <tr key={block.id} {...attrs} role="row" data-jul-editor-children="" data-jul-editor-header-row={isHeader ? "" : undefined} data-jul-editor-row-number={number} style={{ "--jul-row": String((rowIdx ?? 0) + 1) } as CSSProperties}>{rendered}</tr>;
+      return <tr key={block.id} {...attrs} role="row" data-jul-editor-children="" data-jul-editor-header-row={isHeader ? "" : undefined} data-jul-editor-row-number={number} style={{ "--jul-row": String((rowIdx ?? 0) + 1), "--jul-row-height": height === undefined ? undefined : `${height}px` } as CSSProperties}>{rendered}</tr>;
     }
     if (block.type === "tableCell") {
       const bg = getProp<string>(block, "backgroundColor", registry);
@@ -220,7 +223,7 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
 }
 
 /** Read-only saved-document renderer; no editor instance required. */
-export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderers, locale = "en", labels: overrides, highlighter, className }: EditorViewProps): ReactNode {
+export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderers, locale = "en", labels: overrides, highlighter, className, orderedListStart }: EditorViewProps): ReactNode {
   const prefix = useId();
   const root = useRef<HTMLDivElement>(null);
   const registry = useMemo(() => blocks?.length || inlines?.length || marks?.length
@@ -243,7 +246,7 @@ export function EditorView({ doc, blocks, inlines, marks, mentionKinds, renderer
   return <LabelsContext.Provider value={labels}>
     <ReadOnlyContext.Provider value={true}>
       <ViewMentionKindsContext.Provider value={mentionKinds}>
-        <div ref={root} data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, { locale, prefix, labels })}</div>
+        <div ref={root} data-jul-editor-view="" className={className}>{renderBlocks(doc.blocks, 0, registry, renderers, { locale, prefix, labels }, undefined, orderedListStart)}</div>
       </ViewMentionKindsContext.Provider>
     </ReadOnlyContext.Provider>
   </LabelsContext.Provider>;

@@ -516,6 +516,45 @@ describe("grid-aware add/delete row|column around an existing merge", () => {
 });
 
 describe("table paste of a merged region", () => {
+  it("pastes at the caret's grid column when a merged cell precedes it", () => {
+    const initial = table3x3();
+    const merged = commitAll(initial, buildMergeCellsOps(initial, r, "t1", 0, 0, 0, 1)!.ops);
+    const point = { blockId: "c02", offset: 0 };
+    const selection = { type: "text", anchor: point, focus: point } as const;
+    const source: Block = {
+      id: "source", type: "table", props: {},
+      children: [{ id: "src-row", type: "tableRow", props: {}, children: [cell("src-cell", "pasted")] }],
+    };
+    const next = createTransaction({ store: merged, selection }, r).pasteFragment(selection, [source]).commit().state.store;
+    expect(next.records.get("c02")!.content).toEqual([{ type: "text", text: "pasted" }]);
+    expect(next.records.get("c00")!.props.colspan).toBe(2);
+  });
+
+  it("splits a destination merge when pasting into a covered position", () => {
+    const initial = table3x3();
+    const merged = commitAll(initial, buildMergeCellsOps(initial, r, "t1", 0, 0, 1, 1)!.ops);
+    const source = [[{ content: [{ type: "text", text: "pasted" } as const], colspan: 1, rowspan: 1 }]];
+    const next = commitAll(merged, buildTablePasteOps(merged, r, "t1", 1, 1, source).ops);
+    const grid = tableGrid(next, r, "t1");
+    expect(grid[0]![0]!.cellId).toBe("c00");
+    expect(grid[0]![0]!.colspan).toBe(1);
+    expect(next.records.get(grid[1]![1]!.cellId)!.content).toEqual([{ type: "text", text: "pasted" }]);
+    expect(grid[1]![2]!.cellId).toBe("c12");
+  });
+
+  it("keeps copied cells after a rowspan in their source columns", () => {
+    const source: Block = {
+      id: "source", type: "table", props: {},
+      children: [
+        { id: "r0", type: "tableRow", props: {}, children: [{ ...cell("a"), props: { rowspan: 2 } }, cell("b")] },
+        { id: "r1", type: "tableRow", props: {}, children: [cell("c", "third")] },
+      ],
+    };
+    const grid = tableFragmentGrid(r, source);
+    expect(grid[1]?.[0]).toBeNull();
+    expect(grid[1]?.[1]?.content).toEqual([{ type: "text", text: "third" }]);
+  });
+
   it("preserves colspan/rowspan on the pasted anchor, skips its covered positions", () => {
     const store = table3x3();
     const srcMerged = commitAll(table3x3(), buildMergeCellsOps(table3x3(), r, "t1", 0, 0, 1, 1)!.ops);

@@ -24,6 +24,7 @@ import {
   tableGrid,
 } from "./";
 import { columnWidths } from "../model/column-width.js";
+import { createTransaction } from "./transaction.js";
 import type { Op, Store } from "./types.js";
 import type { Block, Inline } from "../model/types.js";
 
@@ -329,5 +330,21 @@ describe("seeded convergence with mixed ops", () => {
     const replica = commitAll(commitAll(base, x.ops), y.ops);
     expect(widths(replica)).toEqual(widths(logOrder));
     expect(widths(logOrder)).toEqual([null, 400, null]);
+  });
+});
+
+describe("pasting a table keeps sizes", () => {
+  const pasteAt = (store: Store, block: Block) => createTransaction({ store, selection: null }, r).pasteFragment({ type: "cells", tableId: "t1", anchor: [0, 0], focus: [0, 0] }, [block]).commit().state.store;
+  const span2: Block = { ...cell("s", "s"), props: { colspan: 2 } };
+
+  it("moves widths to a pasted row when the first row becomes one merged cell", () => {
+    let store = table([["a", "b"]]);
+    for (const [col, px] of [[0, 100], [1, 120]] as const) store = commitAll(store, buildColumnWidthOps(store, r, "t1", col, px)!.ops);
+    const after = pasteAt(store, { id: "p", type: "table", props: {}, children: [
+      { id: "p1", type: "tableRow", props: {}, children: [span2] },
+      { id: "p2", type: "tableRow", props: { height: 84 }, children: [cell("x", "x"), cell("y", "y")] },
+    ] });
+    expect(columnWidths(tableGrid(after, r, "t1"))).toEqual([100, 120]);
+    expect(after.records.get("t1")!.childIds.map((id) => after.records.get(id)!.props.height)).toEqual([undefined, 84]);
   });
 });

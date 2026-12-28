@@ -7,14 +7,17 @@
 
 export const VERSION = "0.2.0";
 
-export { EditorContent, EditorPlugin } from "./editor.js";
+export { EditorContent } from "./editor/content.js";
+export { EditorPlugin } from "./editor/plugin.js";
 export { EditorView } from "./editor-view.js";
 export type { EditorViewProps, ViewRendererProps } from "./editor-view.js";
 export { ImageView } from "./blocks/image-view.js";
 export { EmbedView } from "./blocks/embed-view.js";
 export { createCodeBlockRenderer } from "./blocks/code-block-view.js";
 export type { CodeLanguageOption } from "./blocks/code-block-view.js";
-export type { EditorProps, EditorContentProps, EditorPluginProps } from "./editor.js";
+export type { EditorProps } from "./editor/editor-root.js";
+export type { EditorContentProps } from "./editor/content.js";
+export type { EditorPluginProps } from "./editor/plugin.js";
 export type { BundledViewProps, SharedRenderers, VoidRendererProps } from "./context.js";
 export { EN_LABELS, KO_LABELS, resolveLabels } from "./labels.js";
 export type { Labels, Locale } from "./labels.js";
@@ -122,7 +125,9 @@ export type { UseLinkEditorResult } from "./use-link-editor.js";
 export { useColorPicker } from "./use-color-picker.js";
 export type { UseColorPickerOptions, UseColorPickerResult } from "./use-color-picker.js";
 
-import { Editor as EditorBase, EditorContent, EditorPlugin } from "./editor.js";
+import { Editor as EditorBase } from "./editor/editor-root.js";
+import { EditorContent } from "./editor/content.js";
+import { EditorPlugin } from "./editor/plugin.js";
 import { EditorView } from "./editor-view.js";
 import { defaultRenderers as embedDefaultRenderers } from "./blocks/embed-view.js";
 import { defaultRenderers as imageDefaultRenderers } from "./blocks/image-view.js";

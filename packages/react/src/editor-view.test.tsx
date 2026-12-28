@@ -9,6 +9,16 @@ afterEach(cleanup);
 const doc = (blocks: Block[]): Doc => ({ version: 1, blocks });
 
 describe("Editor.View", () => {
+  it("passes a row height on to the stylesheet", () => {
+    const cell = (id: string) => ({ id, type: "tableCell", props: {}, content: [{ type: "text", text: id }] });
+    const { container } = render(<Editor.View doc={{ version: 1, blocks: [{ id: "t", type: "table", props: {}, children: [
+      { id: "r1", type: "tableRow", props: { height: 175 }, children: [cell("a")] },
+      { id: "r2", type: "tableRow", props: {}, children: [cell("b")] },
+    ] }] }} />);
+    const height = (id: string) => container.querySelector<HTMLElement>(`[data-id="${id}"]`)!.style.getPropertyValue("--jul-row-height");
+    expect([height("r1"), height("r2")]).toEqual(["175px", ""]);
+  });
+
   it("renders nested blocks, marks, ordered indexes and table span hooks without an editable root", () => {
     const saved = doc([
       { id: "p", type: "paragraph", props: {}, content: [{ type: "text", text: "strong", marks: [{ type: "bold" }] }] },
@@ -242,7 +252,7 @@ it("highlights nested code per view and drops stale ranges", async () => {
     view.rerender(tree("old"));
     const other = render(tree("second"));
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
-    expect(highlight).toHaveBeenCalledWith("old", "js");
+    expect(highlight).toHaveBeenCalledWith("old", "js", expect.any(String));
     view.rerender(tree("new"));
     await act(async () => { await vi.advanceTimersByTimeAsync(100); finish(tokens); });
     const ranges = registry.get("jul-editor-keyword")!;

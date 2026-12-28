@@ -30,6 +30,8 @@ import type { Registry } from "../model/schema.js";
 import type { Inline, Json, Mark, TextInline } from "../model/types.js";
 import { applyOp } from "./ops.js";
 import { canAdmit, collectSubtreeIds, commitPatch, containerInfo, contentLength } from "./store.js";
+import { cellGridPosition, tableGrid } from "./table/grid.js";
+import { cellSpan } from "./table/shared.js";
 import type { BlockRecord, Op, Point, Selection, Store } from "./types.js";
 
 /** One op with the documents around it. */
@@ -101,16 +103,23 @@ function toInlines(units: readonly Unit[]): Inline[] {
 const same = (a: unknown, b: unknown): boolean => a === b || canonicalStringify(a) === canonicalStringify(b);
 const sameUnit = (a: Unit, b: Unit): boolean => a.c === b.c || (typeof a.c !== "string" && typeof b.c !== "string" && same(a.c, b.c));
 
+/** Whether a unit is the first (0xd800) or second (0xdc00) half of a surrogate pair. */
+const isHalf = (u: Unit, half: 0xd800 | 0xdc00): boolean => typeof u.c === "string" && (u.c.charCodeAt(0) & 0xfc00) === half;
+/** Appends in a loop: spreading a very long list into push() overflows the call stack. */
+const append = (out: Seq, ids: Seq): void => {
+  for (const u of ids) out.push(u);
+};
+
 function commonPrefix(a: readonly Unit[], b: readonly Unit[]): number {
   let n = 0;
   while (n < a.length && n < b.length && sameUnit(a[n]!, b[n]!)) n++;
-  return n;
+  return n > 0 && isHalf(a[n - 1]!, 0xd800) ? n - 1 : n; // an emoji is one character: never keep half of it
 }
 
 function commonSuffix(a: readonly Unit[], b: readonly Unit[], skip = 0): number {
   let n = 0;
   while (n < a.length - skip && n < b.length - skip && sameUnit(a[a.length - 1 - n]!, b[b.length - 1 - n]!)) n++;
-  return n;
+  return n > 0 && isHalf(a[a.length - n]!, 0xdc00) ? n - 1 : n;
 }
 
 // ---- building alignments ---------------------------------------------------------
@@ -193,7 +202,7 @@ function splice(seq: Seq, from: number, to: number, ids: Seq): { seq: Seq; cut: 
   const out: Seq = [];
   const cut: Seq = [];
   let offset = 0;
-  if (from === 0) out.push(...ids);
+  if (from === 0) append(out, ids);
   for (const u of seq) {
     if (u < 0) {
       out.push(u);
@@ -203,7 +212,7 @@ function splice(seq: Seq, from: number, to: number, ids: Seq): { seq: Seq; cut: 
       out.push(-u);
       cut.push(u);
     } else out.push(u);
-    if (++offset === from) out.push(...ids);
+    if (++offset === from) append(out, ids);
   }
   return { seq: out, cut };
 }
@@ -445,7 +454,9 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
         if (next >= 0 && homes[next] !== id) {
           const side = left >= 0 ? behind : ahead;
           const host = Math.abs(seq[next]!);
-          side.set(host, [...(side.get(host) ?? []), u]);
+          const list = side.get(host);
+          if (list) list.push(u);
+          else side.set(host, [u]);
           return;
         }
       }
@@ -478,7 +489,11 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
       if (at.has(u)) {
         flush(u);
         prev = u;
-      } else if (!inA.has(u) || home(u) === id) run.push(...(ahead.get(u) ?? []), marks.has(u) ? -u : u, ...(behind.get(u) ?? []));
+      } else if (!inA.has(u) || home(u) === id) {
+        append(run, ahead.get(u) ?? []);
+        run.push(marks.has(u) ? -u : u);
+        append(run, behind.get(u) ?? []);
+      }
     }
     flush(null);
   }
@@ -548,9 +563,10 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
   }
   // blocks the edit had created go away, unless they hold something of someone else's
   const removed = new Set<string>();
+  const { cells: keptCells, spans: keptSpans } = keptSplits(base, target, registry, (id) => C.has(id) && length(id) > 0);
   const takeAway = (id: string): void => {
     for (const k of [...kidsOf(id)]) takeAway(k);
-    if (!A.has(id) || B.has(id) || !C.has(id) || length(id) > 0 || kidsOf(id).length) return;
+    if (!A.has(id) || B.has(id) || !C.has(id) || keptCells.has(id) || length(id) > 0 || kidsOf(id).length) return;
     if (parentOf(id) === null && kidsOf(null).length === 1) return; // never an empty document
     detach(id);
     removed.add(id);
@@ -567,10 +583,17 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
     return list[p.i]!;
   };
   function content(seq: Seq): Unit[] {
-    const known = (i: number, step: number): number | null => {
-      for (let j = i + step; j >= 0 && j < seq.length; j += step) if (inA.has(seq[j]!)) return seq[j]!;
-      return null;
-    };
+    // the nearest base character before and after each offset
+    const before: (number | null)[] = [];
+    const after: (number | null)[] = [];
+    for (let i = 0, last: number | null = null; i < seq.length; i++) {
+      before[i] = last;
+      if (inA.has(seq[i]!)) last = seq[i]!;
+    }
+    for (let i = seq.length - 1, last: number | null = null; i >= 0; i--) {
+      after[i] = last;
+      if (inA.has(seq[i]!)) last = seq[i]!;
+    }
     return seq.map((u, i): Unit => {
       const p = inC.get(u);
       if (p && inA.has(u)) {
@@ -581,8 +604,8 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
       }
       // remote text inside my mark, or my text inside their mark: follows its two neighbours
       const own = p ? unit(current, p) : unit(target, inB.get(u)!);
-      const l = known(i, -1);
-      const r = l === null ? null : known(i, 1);
+      const l = before[i]!;
+      const r = after[i]!;
       if (l === null || r === null) return own;
       const other = p ? target : current;
       const where = p ? inB : inC;
@@ -612,6 +635,7 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
     if (type !== to.type && was.type !== to.type) continue; // their type, or the only one that can hold their text
     const props: Record<string, Json> = { ...now.props };
     for (const key of new Set([...Object.keys(was.props), ...Object.keys(to.props)])) {
+      if (keptSpans.has(id) && (key === "colspan" || key === "rowspan")) continue;
       if (same(was.props[key], to.props[key]) || !same(now.props[key], was.props[key])) continue;
       if (to.props[key] === undefined) delete props[key];
       else props[key] = to.props[key]!;
@@ -652,10 +676,38 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
   return { store, changedIds, restored, fromCurrent: { l: new Map([...c].map(([id, seq]) => [id, seq && live(seq)])), r: seqX, moved: mine.moved }, fromTarget: { l: b, r: new Map(seqX), moved: new Set(theirs.moved) } };
 }
 
+/** Merged cells the edit had split (base -> target merges them again) where a collaborator wrote in one
+ * of the new cells. That split stays: merging over a cell that is kept would make the row too wide. */
+function keptSplits(base: Store, target: Store, registry: Registry, hasText: (id: string) => boolean): { cells: Set<string>; spans: Set<string> } {
+  const cells = new Set<string>();
+  const spans = new Set<string>();
+  for (const [id, was] of base.records) {
+    const to = target.records.get(id);
+    if (was.type !== "tableCell" || !to || to === was) continue;
+    const cols = cellSpan(to, "colspan", registry);
+    const rows = cellSpan(to, "rowspan", registry);
+    if (cols <= cellSpan(was, "colspan", registry) && rows <= cellSpan(was, "rowspan", registry)) continue;
+    const pos = cellGridPosition(base, registry, id);
+    if (!pos) continue;
+    const covered = new Set<string>();
+    for (const row of tableGrid(base, registry, pos.tableId).slice(pos.row, pos.row + rows)) {
+      for (const g of row.slice(pos.col, pos.col + cols)) if (g && g.cellId !== id && !target.records.has(g.cellId)) covered.add(g.cellId);
+    }
+    if (![...covered].some(hasText)) continue;
+    spans.add(id);
+    for (const c of covered) cells.add(c);
+  }
+  return { cells, spans };
+}
+
+/** Marks a character has at most one of: a value a collaborator set wins over the one put back. */
+const SINGLE_VALUE: ReadonlySet<string> = new Set(["link", "highlight", "textColor", "fontFamily", "fontSize"]);
+
 /** `own` plus the marks that every [before, after] pair gained, minus those that every pair lost. */
 function withMarks(own: readonly Mark[], ...changes: [readonly Mark[], readonly Mark[]][]): readonly Mark[] {
   const has = (list: readonly Mark[], m: Mark): boolean => list.some((n) => same(n, m));
-  const gained = changes[0]![1].filter((m) => !has(own, m) && changes.every(([p, q]) => !has(p, m) && has(q, m)));
+  const theirs = (m: Mark): boolean => SINGLE_VALUE.has(m.type) && own.some((n) => n.type === m.type && !changes.some(([p]) => has(p, n)));
+  const gained = changes[0]![1].filter((m) => !has(own, m) && !theirs(m) && changes.every(([p, q]) => !has(p, m) && has(q, m)));
   const lost = changes[0]![0].filter((m) => has(own, m) && changes.every(([p, q]) => has(p, m) && !has(q, m)));
   return gained.length || lost.length ? [...own.filter((m) => !has(lost, m)), ...gained] : own;
 }

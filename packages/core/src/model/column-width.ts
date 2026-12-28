@@ -36,3 +36,9 @@ export function columnWidths(grid: WidthGrid): (number | null)[] {
   const cols = grid.reduce((m, row) => Math.max(m, row.length), 0);
   return Array.from({ length: cols }, (_, c) => columnWidthHolder(grid, c)?.width ?? null);
 }
+
+/** A row's `height` prop (px): the least height the row takes. Anything that is not a positive number means automatic. */
+export function rowHeightOf(props: Record<string, unknown>): number | undefined {
+  const h = props.height;
+  return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : undefined;
+}

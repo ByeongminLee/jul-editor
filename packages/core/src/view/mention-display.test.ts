@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import type { MentionInline } from "../model/types.js";
-import { encodeClipboard, withResolvedMentionLabels } from "../index.js";
+import { createEditor, createTransaction, encodeClipboard, fromDoc, withResolvedMentionLabels } from "../index.js";
 import { toHTML, toText } from "../serde/index.js";
 import { buildContentDOM, displayMention, readContentFromDOM } from "./inline-dom.js";
 import { invalidateMentions, mentionShownText, onMentionDisplayChange, registerMentionResolver, setMentionDisplayTexts, type MentionDisplayState } from "./mention-display.js";
@@ -180,4 +180,33 @@ it("skips queued lookups for a removed resolver", async () => {
   registerMentionResolver("person");
   await tick();
   expect(old).not.toHaveBeenCalled();
+});
+
+it("spells a hidden mention out as its neutral text when a block turns into code", async () => {
+  registerMentionResolver("person", () => ({ status: "noAccess" }));
+  displayMention(mention("person", "a", "Private"));
+  await tick();
+  const content = [{ type: "text", text: "see " }, mention("person", "a", "Private")];
+  const store = fromDoc({ version: 1, blocks: [{ id: "p", type: "paragraph", props: {}, content }] }, coreRegistry);
+  const { state } = createTransaction({ store, selection: null }, coreRegistry).setBlockType(["p"], "codeBlock").commit();
+  expect(state.store.records.get("p")!.content).toEqual([{ type: "text", text: "see @No access" }]);
+});
+
+it("hides a name at once when access ends, even with the caret inside it", async () => {
+  let answer: MentionDisplayState = { status: "ok", label: "Private" };
+  registerMentionResolver("person", () => answer);
+  const element = document.body.appendChild(document.createElement("div"));
+  const editor = createEditor({ element, registry: coreRegistry, defaultValue: { version: 1, blocks: [{ id: "p", type: "paragraph", props: {}, content: [mention("person", "a", "x")] }] } });
+  await tick();
+  const span = element.querySelector<HTMLElement>("[data-mention]")!;
+  expect(span.textContent).toBe("Private");
+  document.getSelection()!.collapse(span.firstChild, 2);
+  answer = { status: "noAccess" };
+  invalidateMentions("person", "a");
+  await tick();
+  await tick();
+  expect(element.querySelector("[data-mention]")!.textContent).toBe("No access");
+  expect(element.innerHTML).not.toContain('aria-label="Private"');
+  editor.destroy();
+  element.remove();
 });

@@ -6,7 +6,7 @@ import { fromDoc } from "../store/store.js";
 import { doc, para } from "../store/test-helpers.js";
 import { BLOCK_ATTR, CHILDREN_ATTR, COLSPAN_ATTR, CONTENT_ATTR, EMPTY_ATTR, FOCUSED_ATTR, PLACEHOLDER_TEXT_ATTR, ROWSPAN_ATTR, VOID_ATTR } from "./dom.js";
 import { createEditor } from "./editor.js";
-import { applyFocusedAttr, renderAll } from "./render.js";
+import { applyFocusedAttr, renderAll, renderChanged } from "./render.js";
 import type { ViewRenderCtx } from "./render.js";
 
 function ctx(overrides: Partial<ViewRenderCtx> = {}): ViewRenderCtx {
@@ -37,6 +37,27 @@ describe("renderAll", () => {
 
     renderAll(root, fromDoc(doc([para("h", "text")]), coreRegistry), c);
     expect(wrapper.hasAttribute("data-jul-editor-level")).toBe(false);
+  });
+
+  it("updates columnheader roles when a different row moves to the top", () => {
+    const root = document.createElement("div");
+    const c = ctx();
+    const store = fromDoc(doc([{
+      id: "table", type: "table", props: {}, children: ["a", "b"].map((id) => ({
+        id, type: "tableRow", props: {}, children: [{ id: `${id}-cell`, type: "tableCell", props: {}, content: [] }],
+      })),
+    }]), coreRegistry);
+    renderAll(root, store, c);
+    const first = c.blockEls.get("a-cell")!.wrapper;
+    const second = c.blockEls.get("b-cell")!.wrapper;
+    expect(first.getAttribute("role")).toBe("columnheader");
+    expect(second.getAttribute("role")).toBe("cell");
+
+    const records = new Map(store.records);
+    records.set("table", { ...records.get("table")!, childIds: ["b", "a"] });
+    renderChanged(root, { ...store, records }, c, new Set(["table"]));
+    expect(first.getAttribute("role")).toBe("cell");
+    expect(second.getAttribute("role")).toBe("columnheader");
   });
 
   it("an initially-empty block gets the placeholder <br> on its very first render", () => {
