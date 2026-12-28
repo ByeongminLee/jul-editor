@@ -99,7 +99,12 @@ export type {
   TagMenuRenderArgs,
   BubbleMenuProps,
   BubbleMenuRenderArgs,
+  MentionKindSpec,
+  MentionSearchResult,
+  MentionChipState,
+  MentionChipProps,
 } from "./menus";
+export { MentionChip } from "./menus";
 export { resolveLabel } from "./plugin-menu.js";
 export type { BlockMenuPluginItem, LocalizedLabel, TurnIntoPluginItem } from "./plugin-menu.js";
 export { useTurnInto, TurnInto } from "./turn-into.js";

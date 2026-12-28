@@ -76,6 +76,11 @@ export interface Labels {
   mentionPost: string;
   mentionLoading: string;
   mentionNoResults: string;
+  mentionAll: string;
+  mentionListbox: string;
+  mentionError: string;
+  mentionNoAccess: string;
+  mentionDeleted: string;
   tagLabel: string;
 
   // ---- CodeBlockView chrome (blocks/CodeBlockView.tsx) ----
@@ -195,6 +200,11 @@ export const EN_LABELS: Labels = {
   mentionPost: "Post",
   mentionLoading: "Loading...",
   mentionNoResults: "No results",
+  mentionAll: "All",
+  mentionListbox: "Mentions",
+  mentionError: "Search failed",
+  mentionNoAccess: "No access",
+  mentionDeleted: "Deleted",
   tagLabel: "Tags",
 
   codeLanguage: "Language",
@@ -307,6 +317,11 @@ export const KO_LABELS: Labels = {
   mentionPost: "게시물",
   mentionLoading: "불러오는 중...",
   mentionNoResults: "결과 없음",
+  mentionAll: "전체",
+  mentionListbox: "멘션",
+  mentionError: "검색에 실패했어요",
+  mentionNoAccess: "권한 없음",
+  mentionDeleted: "삭제됨",
   tagLabel: "태그",
 
   codeLanguage: "언어",

@@ -33,4 +33,17 @@ const tags: TagItem[] = [
 } />
 ```
 
+## Host mention kinds
+
+Pass `kinds` to define your own mention kinds, such as person, page, issue, file, event, and date. Results appear grouped by kind. Tab cycles a kind filter (All, then each kind), and each query is searched with an `AbortSignal` so stale responses are dropped.
+
+```tsx
+<Editor.MentionMenu kinds={[
+  { id: "person", label: "Person", search: (q, signal) => api.people(q, { signal }) },
+  { id: "date", label: "Date", search: (q) => dateSuggestions(q) },
+]} />
+```
+
+The stored mention keeps `kind`, `id`, and the `label` at insertion time. For private targets, give the label a neutral value at insertion, such as the type name, so the document never holds the real title. Use `renderChip` to resolve the current label, `No access`, or `Deleted` when the chip is shown. `<MentionChip>` applies that result, and the stored label is only a fallback while the lookup is pending or fails. Markdown, HTML, and JSON keep custom kinds as `jul-editor:<kind>/<id>` links.
+
 Related: [Menus](/docs/core/menus) for customizing the tag and mention lists.

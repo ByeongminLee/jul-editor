@@ -156,6 +156,8 @@ export function useSuggestion<Item>(opts: UseSuggestionOptions<Item>): UseSugges
         if (fresh) setActiveIndex(0);
       },
       onKey(e) {
+        // Korean/Japanese IME: keys that confirm a composition are not commands.
+        if (e.isComposing || e.keyCode === 229) return false;
         if (e.key === "Escape") {
           close();
           return true;
