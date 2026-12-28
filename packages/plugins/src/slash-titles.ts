@@ -40,7 +40,7 @@ export const SLASH_TITLES: Record<string, { en: string; ko: string }> = {
   "page-include": { en: "Include page", ko: "문서 끌어오기" },
   "decision-open": { en: "Decision (open)", ko: "결정 (미정)" },
   "decision-decided": { en: "Decision (decided)", ko: "결정 (확정)" },
-  "code-workspace": { en: "Code Workspace", ko: "코드 작업공간" },
+  "code-workspace": { en: "Code Workspace", ko: "코드 작업 공간" },
 };
 
 /**
@@ -58,9 +58,11 @@ export function localizeSlashItems<T extends Pick<SlashItem, "title" | "keywords
     const base = SLASH_TITLES[key]?.[locale];
     const title = override.title ?? base ?? item.title;
     const keywords = override.keywords ?? item.keywords;
-    if (title === item.title && keywords === item.keywords) return item;
+    const sample = key === "chart" || key === "diagram" || key === "data-table";
+    const create = sample && "create" in item && typeof item.create === "function" ? item.create : undefined;
+    if (!create && title === item.title && keywords === item.keywords) return item;
     // An overridden title must win over react's labelKey lookup, so drop the key for that item.
-    const next = { ...item, title, keywords };
+    const next = { ...item, title, keywords, ...(create && { create: (language = locale) => create(language) }) };
     if (override.title !== undefined) delete next.labelKey;
     return next;
   });

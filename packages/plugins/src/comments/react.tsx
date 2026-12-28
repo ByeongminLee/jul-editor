@@ -67,14 +67,14 @@ export const EN_COMMENT_LABELS: CommentLabels = {
 export const KO_COMMENT_LABELS: CommentLabels = {
   addComment: "댓글 추가",
   title: "댓글",
-  empty: "댓글이 없습니다. 텍스트를 선택해 추가하세요.",
+  empty: "댓글이 없어요. 글을 선택해서 추가하세요.",
   filterAll: "전체",
   filterOpen: "열림",
   filterResolved: "해결됨",
-  detached: "원본 텍스트가 삭제되었습니다",
+  detached: "원래 글이 삭제됐어요.",
   resolved: "해결됨",
-  placeholderNew: "댓글 작성",
-  placeholderReply: "답글",
+  placeholderNew: "댓글을 작성하세요.",
+  placeholderReply: "답글을 작성하세요.",
   submit: "댓글",
   reply: "답글",
   cancel: "취소",
@@ -85,7 +85,7 @@ export const KO_COMMENT_LABELS: CommentLabels = {
   resolve: "해결",
   reopen: "다시 열기",
   edited: "수정됨",
-  createFailed: "댓글을 저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+  createFailed: "댓글을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.",
 };
 
 // ---- context / provider ---------------------------------------------------------------

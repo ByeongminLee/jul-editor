@@ -49,13 +49,14 @@ export interface Authority {
    * broadcast (or address, see `to`) everything it returns. Handles `ops`
    * and `sync-request`; other messages (presence, hello...) return [] and are
    * expected to be relayed by the host. Batches from one client must be
-   * numbered upwards: a repeated or already settled one is ignored here
+   * numbered upwards: sequenced repeats are ignored, refused ones get a snapshot
    * (`submit` does not check). `message.from` must be the sender's real client
    * id, so the host sets or verifies it. */
   handle(message: CollabMessage): CollabMessage[];
 }
 
-interface ClientBatches {
+/** Per-client batch progress tracked by the authority. */
+export interface ClientBatches {
   /** highest batch sequenced */
   last: number;
   /** nothing up to here will be sequenced any more */
@@ -65,6 +66,27 @@ interface ClientBatches {
 }
 
 const batchNumber = (n: unknown): number => (typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : 0);
+
+/** Closes batches through batch and reports the last known sequenced batch. */
+export function settle(clients: Map<string, ClientBatches>, clientId: string, batch: number): { settled: number; sequenced?: number } {
+  let c = clients.get(clientId);
+  if (!c) clients.set(clientId, (c = { last: 0, settled: 0, unknown: batch }));
+  c.settled = Math.max(c.settled, batch);
+  return { settled: c.settled, ...(c.last >= batch || batch > c.unknown ? { sequenced: c.last } : {}) };
+}
+
+/** Applies a batch and pins generated block ids for deterministic replay. */
+export function applyPinned(store: Store, ops: readonly WireOp[], registry: Registry): { store: Store; ops: WireOp[] } {
+  const pinned = ops.map((op) => {
+    const r = applyWireOps(store, [op], registry);
+    store = r.store;
+    if (r.changedIds.size === 0) return op;
+    if (op.type === "insertBlock") return { ...op, block: recordToBlock(store, op.block.id) };
+    if (op.type === "replaceBlock") return { ...op, block: recordToBlock(store, op.id) };
+    return op;
+  });
+  return { store, ops: pinned };
+}
 
 export function createAuthority(options: AuthorityOptions): Authority {
   const { registry } = options;
@@ -78,15 +100,6 @@ export function createAuthority(options: AuthorityOptions): Authority {
   const clients = new Map<string, ClientBatches>();
   for (const [client, batch] of options.sequenced ?? []) clients.set(client, { last: batch, settled: batch, unknown: 0 });
 
-  /** Closes every batch of `client` up to `batch`: what was not sequenced by now
-   * never will be, so the answer stays true even if a late frame still arrives. */
-  function settle(client: string, batch: number): { settled: number; sequenced?: number } {
-    let c = clients.get(client);
-    if (!c) clients.set(client, (c = { last: 0, settled: 0, unknown: batch }));
-    c.settled = Math.max(c.settled, batch);
-    return { settled: c.settled, ...(c.last >= batch || batch > c.unknown ? { sequenced: c.last } : {}) };
-  }
-
   /** The snapshot for one client. Concurrent edits can leave a document that
    * normalizeDoc repairs with fresh random ids (every block removed, a table
    * with a missing cell). The receiver normalizes too, so without this it would
@@ -95,19 +108,7 @@ export function createAuthority(options: AuthorityOptions): Authority {
     const fixed = fromDoc(normalizeDoc(toDoc(store), registry), registry);
     const repair = sameStore(store, fixed) ? null : submit(id, version, 0, diffStores(store, fixed));
     const { version: v, doc } = snapshot();
-    return [...(repair ? [repair] : []), { t: "snapshot", from: id, to, version: v, doc, ...settle(to, batch) }];
-  }
-
-  /** Applies one op and returns the form every replica must replay. Core makes
-   * fresh random ids for some payloads (a missing table cell, a replaceBlock
-   * child whose id is taken), so the block goes out as it was stored here. */
-  function applyPinned(op: WireOp): WireOp {
-    const r = applyWireOps(store, [op], registry);
-    store = r.store;
-    if (r.changedIds.size === 0) return op;
-    if (op.type === "insertBlock") return { ...op, block: recordToBlock(store, op.block.id) };
-    if (op.type === "replaceBlock") return { ...op, block: recordToBlock(store, op.id) };
-    return op;
+    return [...(repair ? [repair] : []), { t: "snapshot", from: id, to, version: v, doc, ...settle(clients, to, batch) }];
   }
 
   function snapshot() {
@@ -126,7 +127,7 @@ export function createAuthority(options: AuthorityOptions): Authority {
       if (entry.seq <= base) continue;
       rebased = transformLists(rebased, entry.ops, false)[0]; // earlier-sequenced side wins ties
     }
-    rebased = rebased.map(applyPinned);
+    ({ store, ops: rebased } = applyPinned(store, rebased, registry));
     version += 1;
     if (Number.isSafeInteger(batch)) {
       const c = clients.get(from);
@@ -153,7 +154,8 @@ export function createAuthority(options: AuthorityOptions): Authority {
       }
       if (message.t === "ops") {
         const batch = batchNumber(message.batch);
-        if (batch > 0 && batch <= (clients.get(message.from)?.settled ?? 0)) return []; // a repeat, or a late frame of a dead connection
+        const client = clients.get(message.from);
+        if (client && batch > 0 && batch <= client.settled) return batch <= client.last ? [] : answer(message.from, batch);
         const applied = submit(message.from, message.base, message.batch, message.ops);
         if (applied) return [applied];
         // resync the sender; this batch was refused just now, so the answer about it is certain

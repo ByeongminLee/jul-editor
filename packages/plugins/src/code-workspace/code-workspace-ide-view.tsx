@@ -12,6 +12,10 @@ import { inferLanguage, moveWorkspaceEntry, parseLineRanges, remapWorkspacePath,
 const DRAG_TYPE = "application/x-jul-editor-workspace-path";
 const highlighter = /* @__PURE__ */ createLowlightHighlighter();
 const IDE_CSS = `
+/* The frame has zero specificity so a host class or selector can restyle it. */
+:where([data-jul-editor-plugin="code-workspace-ide"]) { display: grid; grid-template-columns: minmax(205px, 26%) minmax(0, 1fr); min-height: 320px; background: var(--jul-editor-code-bg); color: var(--jul-editor-code-fg); border: 1px solid var(--jul-editor-code-border); overflow: hidden; }
+:where([data-jul-editor-plugin="code-workspace-ide"]:not([class])) { border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+:where([data-jul-editor-plugin="code-workspace-ide"] > aside) { background: var(--jul-editor-code-sidebar); border-right: 1px solid var(--jul-editor-code-border); padding: 10px; min-width: 0; }
 [data-jul-editor-plugin="code-workspace-ide"] * { box-sizing: border-box; }
 [data-jul-editor-plugin="code-workspace-ide"] button { font: inherit; color: var(--jul-editor-code-fg); background: transparent; border: 0; border-radius: 4px; padding: 3px 5px; cursor: pointer; }
 [data-jul-editor-plugin="code-workspace-ide"] button:hover { background: var(--jul-editor-code-border); }
@@ -33,7 +37,7 @@ const IDE_CSS = `
 [data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change] { margin: 0 -10px; padding: 0 10px; }
 [data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change="added"] { background: color-mix(in srgb, var(--jul-editor-code-added) 12%, transparent); }
 [data-jul-editor-plugin="code-workspace-ide"] [data-jul-editor-code-preview] [data-change="deleted"] { background: color-mix(in srgb, var(--jul-editor-code-removed) 12%, transparent); }
-@media (max-width: 600px) { [data-jul-editor-plugin="code-workspace-ide"] { grid-template-columns: 1fr !important; } [data-jul-editor-plugin="code-workspace-ide"] aside { max-height: 180px; overflow: auto; border-right: 0 !important; border-bottom: 1px solid var(--jul-editor-code-border); } }
+@media (max-width: 600px) { :where([data-jul-editor-plugin="code-workspace-ide"]) { grid-template-columns: 1fr; } :where([data-jul-editor-plugin="code-workspace-ide"] > aside) { max-height: 180px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--jul-editor-code-border); } }
 `;
 
 export interface CodeWorkspaceIDETheme {
@@ -202,10 +206,6 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
     "--jul-editor-code-token-keyword": colors.keyword, "--jul-editor-code-token-string": colors.string,
     "--jul-editor-code-token-comment": colors.comment, "--jul-editor-code-token-number": colors.number,
     "--jul-editor-code-token-type": colors.type, "--jul-editor-code-token-function": colors.function,
-    display: "grid", gridTemplateColumns: "minmax(205px, 26%) minmax(0, 1fr)", minHeight: 320,
-    background: "var(--jul-editor-code-bg)", color: "var(--jul-editor-code-fg)",
-    border: "1px solid var(--jul-editor-code-border)", borderRadius: classes.container ? undefined : 10,
-    font: classes.container ? undefined : "12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace", overflow: "hidden",
   } as CSSProperties;
 
   function openFile(path: string): void {
@@ -251,7 +251,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
       const parts = file.path.split("/");
       for (let count = 1; count < parts.length; count++) allFolders.add(parts.slice(0, count).join("/"));
     }
-    const invalid = nameError(name) ?? (paths.includes(path) || allFolders.has(path) ? t("That name is already in use.", "이미 사용 중인 이름입니다.") : null);
+    const invalid = nameError(name) ?? (paths.includes(path) || allFolders.has(path) ? t("That name is already in use.", "이미 사용 중인 이름이에요.") : null);
     if (invalid) {
       setError(invalid);
       return;
@@ -295,7 +295,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
   function moveEntry(from: string, to: string): boolean {
     if (!editable) return false;
     const moved = moveWorkspaceEntry(files, folders, from, to);
-    if (!moved) { setError(t("That path is already in use or cannot be moved there.", "이미 사용 중이거나 옮길 수 없는 경로입니다.")); return false; }
+    if (!moved) { setError(t("That path is already in use or cannot be moved there.", "이미 사용 중이거나 옮길 수 없는 경로예요.")); return false; }
     const sourceFile = files.find((file) => file.path === from);
     const nextFiles = sourceFile
       ? moved.files.map((file) => file.path === to ? { ...file, language: inferLanguage(to) } : file)
@@ -363,7 +363,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
 
   return <section className={classes.container} data-jul-editor-plugin="code-workspace-ide" aria-label={locale === "ko" ? "코드 작업 공간" : "Code Workspace"} style={style} onKeyDown={controls.onKeyDown} onPointerDown={controls.onPointerDown}>
     <style>{IDE_CSS}</style>
-    <aside className={classes.tree} ref={asideRef} aria-label={locale === "ko" ? "파일" : "Files"} style={{ background: "var(--jul-editor-code-sidebar)", borderRight: "1px solid var(--jul-editor-code-border)", padding: 10, minWidth: 0 }}
+    <aside className={classes.tree} ref={asideRef} aria-label={locale === "ko" ? "파일" : "Files"}
       onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_TYPE)) { event.preventDefault(); event.stopPropagation(); } }}
       onDrop={(event) => dragTo(event, "")}>
       <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, whiteSpace: "nowrap" }}>
@@ -456,7 +456,7 @@ export function CodeWorkspaceIDEView({ block, editor, selected, readOnly, update
               onScroll={(event) => { if (previewRef.current) { previewRef.current.scrollTop = event.currentTarget.scrollTop; previewRef.current.scrollLeft = event.currentTarget.scrollLeft; } if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", boxSizing: "border-box", resize: "none", padding: 10, border: 0, background: "transparent", color: "transparent", WebkitTextFillColor: "transparent", caretColor: "var(--jul-editor-code-accent)", font: classes.code || classes.input ? undefined : "inherit", lineHeight: "20px", whiteSpace: "pre", overflow: "auto" }} />}
           </div>
-        </> : <p>{locale === "ko" ? "아직 파일이 없습니다" : "No files yet"}</p>}
+        </> : <p>{locale === "ko" ? "아직 파일이 없어요" : "No files yet"}</p>}
       </div>
     </div>
   </section>;

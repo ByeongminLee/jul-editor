@@ -3,8 +3,8 @@
 // apply/diff functions, the OT transform and the wire validator. It must not
 // import React or any module that does (server.test.ts checks the graph).
 
-export { createAuthority } from "./authority.js";
-export type { Authority, AuthorityOptions } from "./authority.js";
+export { applyPinned, createAuthority, settle } from "./authority.js";
+export type { Authority, AuthorityOptions, ClientBatches } from "./authority.js";
 export { applyWireOps, diffStores, resolveWireOp } from "./wire.js";
 export { transformLists, mapPoint, mapSelectionOver } from "./transform.js";
 export { DEFAULT_WIRE_LIMITS, validateWireOps } from "./validate.js";

@@ -29,8 +29,16 @@ function importGraph(entry: string): string[] {
 describe("collaboration/server entry", () => {
   it("exports only the authority, apply, transform and wire functions", () => {
     expect(Object.keys(server).sort()).toEqual(
-      ["DEFAULT_WIRE_LIMITS", "applyWireOps", "createAuthority", "diffStores", "mapPoint", "mapSelectionOver", "resolveWireOp", "transformLists", "validateWireOps"].sort(),
+      ["DEFAULT_WIRE_LIMITS", "applyPinned", "settle", "applyWireOps", "createAuthority", "diffStores", "mapPoint", "mapSelectionOver", "resolveWireOp", "transformLists", "validateWireOps"].sort(),
     );
+  });
+
+  it("settles new, returning and unknown clients", () => {
+    const clients = new Map<string, server.ClientBatches>();
+    expect(server.settle(clients, "a", 0)).toEqual({ settled: 0, sequenced: 0 });
+    expect(server.settle(clients, "a", 2)).toEqual({ settled: 2, sequenced: 0 });
+    expect(server.settle(clients, "b", 4)).toEqual({ settled: 4 });
+    expect(server.settle(clients, "b", 5)).toEqual({ settled: 5, sequenced: 0 });
   });
 
   it("does not reach React, directly or through its own modules", () => {
@@ -71,6 +79,21 @@ describe("createAuthority refuses untrusted ops", () => {
     expect(a.getVersion()).toBe(1);
   });
 
+  it("resends current snapshots for refused batches and ignores sequenced repeats after restart", () => {
+    const a = createAuthority({ registry, limits: { maxOps: 1 } });
+    const op: WireOp = { type: "removeBlock", id: "x" };
+    const msg: CollabMessage = { t: "ops", from: "c", batch: 1, base: 0, ops: [op, op] };
+    expect(a.handle(msg)).toMatchObject([{ t: "snapshot", version: 0 }]);
+    a.submit("other", 0, 1, [op]);
+    expect(a.handle(msg)).toMatchObject([{ t: "snapshot", to: "c", version: 1, settled: 1, sequenced: 0 }]);
+    const ok = { ...msg, batch: 2, ops: [op] };
+    expect(a.handle(ok)).toMatchObject([{ t: "applied", seq: 2 }]);
+    expect(a.handle(ok)).toEqual([]);
+    const restarted = createAuthority({ registry, ...a.snapshot(), sequenced: [["c", 2]] });
+    expect(restarted.handle(ok)).toEqual([]);
+    expect(restarted.handle({ ...msg, batch: 3, base: 99 })).toMatchObject([{ t: "snapshot", settled: 3, sequenced: 2 }]);
+  });
+
   it("honours caller limits", () => {
     const store = fromDoc(normalizeDoc({ version: 1, blocks: [{ id: "root", type: "paragraph", props: {}, content: [] }] }, registry), registry);
     const a = createAuthority({ registry, limits: { maxOps: 1 }, store });
@@ -91,6 +114,9 @@ describe("sequenced ops carry the ids the authority stored", () => {
     ["replaceBlock with a child id that is taken", { type: "replaceBlock", id: "t", block: { id: "t", type: "paragraph", props: {}, content: [], children: [{ id: "root", type: "paragraph", props: {}, content: [] }] } }],
   ])("%s replays to the same ids", (_name, op) => {
     const a = createAuthority({ registry: coreRegistry, doc });
+    const pinned = server.applyPinned(a.getStore(), [op], coreRegistry);
+    const stored = JSON.parse(JSON.stringify(pinned.ops));
+    expect(toDoc(server.applyWireOps(a.getStore(), stored, coreRegistry).store)).toEqual(toDoc(pinned.store));
     const applied = a.submit("ai", 0, 1, [op])!;
     const replay = server.applyWireOps(fromDoc(normalizeDoc(doc, coreRegistry), coreRegistry), applied.ops, coreRegistry).store;
     expect(replay.records.size).toBeGreaterThan(2);

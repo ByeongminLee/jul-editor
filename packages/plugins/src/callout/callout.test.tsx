@@ -173,6 +173,24 @@ describe("callout wrapperAttrs (core mirrors them onto the block wrapper)", () =
 });
 
 describe("CalloutView", () => {
+  it("selects a color with arrows and restores focus on Escape", () => {
+    const m = mountEditor(doc([callout("c", { color: "info" })]));
+    const view = render(<CalloutView block={m.editor.getDoc().blocks[0]!} updateProps={(patch) => m.editor.update((tx) => tx.setProps("c", patch))} />);
+    const trigger = view.getByRole("button", { name: "Change icon" });
+    fireEvent.click(trigger);
+    expect(view.getByRole("dialog", { name: "Change icon" })).toBeTruthy();
+    expect(document.activeElement).toBe(view.getByRole("radio", { checked: true }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(view.getByRole("radio", { name: "success" }));
+    expect(m.editor.getDoc().blocks[0]!.props.color).toBe("success");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    m.editor.commands.undo();
+    expect(m.editor.getDoc().blocks[0]!.props.color).toBe("info");
+    m.destroy();
+  });
+
   it("editing mode: icon button, picker and color swatch", () => {
     const updateProps = vi.fn();
     const { container } = render(
@@ -191,6 +209,15 @@ describe("CalloutView", () => {
     expect(updateProps).toHaveBeenLastCalledWith({ color: "danger" });
     fireEvent.click(container.querySelector('[data-swatch="default"]')!);
     expect(updateProps).toHaveBeenLastCalledWith({ color: undefined });
+  });
+
+  it("focuses a custom picker and returns on Escape", () => {
+    const view = render(<CalloutView block={callout("c", {})} renderPicker={() => <input aria-label="Icon" />} />);
+    const trigger = view.getByRole("button", { name: "Change icon" });
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(view.getByRole("textbox", { name: "Icon" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("read-only mode renders the aside around the body", () => {

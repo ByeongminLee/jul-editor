@@ -6,7 +6,7 @@
 //   - takes ArrowLeft/ArrowRight (1% with Shift, 5% otherwise), Home/End (collapse toward the minimum),
 //     and Enter (reset every column to an equal share),
 //   - resets to equal widths on double-click.
-//   The column's own width is written to its flex-basis by an effect, so a changed sibling re-lays out too.
+//   The column's own width is written as a flex weight by an effect, so a changed sibling re-lays out too.
 // Read-only mode (`readOnly`): no separator, no store access; it lays out the stored width and returns the
 //   children, if the host passed any (an editor and EditorView render the body themselves). Every write goes through `editor.update`, so the read-only
 //   guard in the store blocks them in one place. Components that must check readOnly: this file's
@@ -25,10 +25,12 @@ export interface ColumnViewProps extends PluginViewProps {
   className?: string;
 }
 
-/** Flex rule for one column: a stored width is a fixed share, an unset one fills the rest equally. */
+/** Flex rule for one column in a host's own layout: a stored width is a fixed share, an unset one fills the rest. */
 export function columnFlex(width: number | undefined): string {
   return width === undefined ? "1 1 0" : `0 0 ${width}%`;
 }
+
+const WEIGHT = "--jul-column-weight";
 
 function siblingsOf(editor: Editor, blockId: string): { parentId: string; ids: string[]; index: number; widths: number[] } | null {
   const store = editor.getState().store;
@@ -53,7 +55,19 @@ export function ColumnView({ block, editor, readOnly: readOnlyProp, children, cl
   // visible anchor below. A plain inner div could not change the layout, so the wrapper is the one that moves.
   useEffect(() => {
     const wrapper = ref.current?.closest<HTMLElement>('[data-type="column"]');
-    if (wrapper) wrapper.style.flex = columnFlex(width);
+    const row = wrapper?.parentElement;
+    if (!wrapper || !row) return;
+    wrapper.dataset.julColumnWidth = String(width ?? "");
+    const syncWeights = () => {
+      const columns = Array.from(row.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.type === "column");
+      const stored = columns.map((el) => Number(el.dataset.julColumnWidth) || undefined);
+      const weights = columns.length > 1 ? effectiveWidths(stored) : stored;
+      columns.forEach((el, i) => el.style.setProperty(WEIGHT, String(weights[i] ?? 1)));
+    };
+    syncWeights();
+    return () => {
+      if (wrapper.parentElement !== row) syncWeights();
+    };
   }, [readOnly, width]);
 
   if (readOnly) {
@@ -77,28 +91,33 @@ export function ColumnView({ block, editor, readOnly: readOnlyProp, children, cl
     if (!info || info.index <= 0) return;
     e.preventDefault();
     const handle = e.currentTarget;
+    const right = handle.closest<HTMLElement>('[data-type="column"]');
+    const left = right?.previousElementSibling;
+    const row = right?.parentElement;
+    if (!row || !right || !(left instanceof HTMLElement)) return;
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const containerWidth = row.getBoundingClientRect().width - gap * (info.ids.length - 1);
+    if (containerWidth <= 0) return;
     handle.setPointerCapture(e.pointerId);
-    // the row that holds the column wrappers (the separator's own parent is the decoration slot, not the row)
-    const row = ref.current?.closest<HTMLElement>('[data-type="column"]')?.parentElement;
-    const containerWidth = row?.getBoundingClientRect().width ?? 0;
-    if (!containerWidth) return;
+    const leftWeight = left.style.getPropertyValue(WEIGHT);
+    const rightWeight = right.style.getPropertyValue(WEIGHT);
     const start = e.clientX;
     const base = info.widths;
     let last = base;
-    const left = ref.current?.closest<HTMLElement>('[data-type="column"]');
-    const leftEl = left?.previousElementSibling as HTMLElement | null;
     const preview = (next: number[]) => {
       last = next;
-      if (leftEl) leftEl.style.flex = columnFlex(next[info.index - 1]);
-      if (left) left.style.flex = columnFlex(next[info.index]);
+      left.style.setProperty(WEIGHT, String(next[info.index - 1]));
+      right.style.setProperty(WEIGHT, String(next[info.index]));
     };
     const onMove = (ev: globalThis.PointerEvent) => preview(resizeAt(base, info.index, ((ev.clientX - start) / containerWidth) * 100));
-    const onUp = () => {
+    const onUp = (ev: globalThis.PointerEvent) => {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);
       handle.removeEventListener("pointercancel", onUp);
-      if (last !== base) commit(last);
-      else if (left) left.style.flex = columnFlex(width);
+      if (ev.type === "pointercancel") {
+        left.style.setProperty(WEIGHT, leftWeight);
+        right.style.setProperty(WEIGHT, rightWeight);
+      } else if (last !== base) commit(last);
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);

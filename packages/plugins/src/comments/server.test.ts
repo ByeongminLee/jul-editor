@@ -7,7 +7,8 @@ import { applyOp, coreBlocks, coreInlines, coreMarks, createRegistry, fromDoc } 
 import type { Doc, Op, Store } from "@jul-editor/core";
 import { describe, expect, it } from "vitest";
 import { commentMark, findCommentRanges, quoteOfRanges } from "./mark.js";
-import { commentMarkOps, removeCommentMarkOps } from "./server.js";
+import type { WireOp } from "../collaboration/server.js";
+import { commentAnchorOfSelection, commentMarkOps, removeCommentMarkOps, withoutComments } from "./server.js";
 
 const registry = createRegistry({ blocks: coreBlocks, inlines: coreInlines, marks: [...coreMarks, commentMark] });
 const text = (t: string) => [{ type: "text" as const, text: t }];
@@ -207,4 +208,52 @@ describe("commentMarkOps", () => {
       expect(commentMarkOps(store, registry, { type: "text", quote: "brave", ranges: [ok] }, 7 as never)).toBeNull();
     });
   });
+});
+
+const mention = { type: "mention", attrs: { kind: "user", id: "u", label: "U" } };
+
+it("rejects empty pieces after clamping and leaves mention-only pieces unmarked", () => {
+  const store = fromDoc(docOf(para("p", [...text("abc"), mention])), registry);
+  const mark = (from: number) => commentMarkOps(store, registry, {
+    type: "text", quote: "a ", ranges: [{ blockId: "p", from: 0, to: 1 }, { blockId: "p", from, to: 9 }],
+  }, "t");
+  expect(mark(5)).toBeNull();
+  expect(mark(3)).toMatchObject([{ id: "p", from: 0, to: 1 }]);
+});
+
+it("returns mark ops usable by core and wire", () => {
+  const store = fromDoc(docOf(para("p", text("ab"))), registry);
+  const add = commentMarkOps(store, registry, { type: "text", quote: "a", ranges: [{ blockId: "p", from: 0, to: 1 }] }, "t")!;
+  const next = applyOp(store, add[0]!, registry).store;
+  const remove = removeCommentMarkOps(next, "t");
+  const ops: WireOp[] = [...add, ...remove];
+  expect(ops).toHaveLength(2);
+  expect(applyOp(next, remove[0]!, registry).store.records).toEqual(store.records);
+});
+
+it("strips nested comments and merges runs without mutating the document", () => {
+  const marks = [{ type: "bold" }, { type: "link", attrs: { href: "https://example.org" } }];
+  const comments = ["a", "b"].map((threadId) => ({ type: "comment", attrs: { threadId } }));
+  const content = [{ type: "text", text: "a", marks: [...marks, ...comments] }, { type: "text", text: "b", marks }, mention];
+  const doc = docOf({ ...para("p", []), children: [para("q", content)] },
+    { id: "t", type: "table", props: {}, children: [{ id: "r", type: "tableRow", props: {}, children: [{ ...para("c", content), type: "tableCell" }] }] });
+  const original = structuredClone(doc);
+  const clean = withoutComments(doc, registry);
+  const expected = [{ type: "text", text: "ab", marks }, mention];
+  expect(clean.blocks[0]!.children![0]!.content).toEqual(expected);
+  expect(clean.blocks[1]!.children![0]!.children![0]!.content).toEqual(expected);
+  expect(doc).toEqual(original);
+  expect(withoutComments(clean, registry)).toEqual(clean);
+});
+
+it("anchors backward selections and skips code and a trailing zero offset", () => {
+  const store = fromDoc(docOf(para("p", [...text("ab"), mention]), { ...para("x", text("code")), type: "codeBlock" },
+    para("q", text("cd")), para("end", text("ef"))), registry);
+  const start = { blockId: "p", offset: 1 };
+  const end = { blockId: "end", offset: 0 };
+  const anchor = commentAnchorOfSelection(store, registry, { type: "text", anchor: end, focus: start });
+  expect(anchor).toEqual({ type: "text", quote: "b cd", ranges: [{ blockId: "p", from: 1, to: 3 }, { blockId: "q", from: 0, to: 2 }] });
+  expect(commentAnchorOfSelection(store, registry, null)).toBeNull();
+  expect(commentAnchorOfSelection(store, registry, { type: "text", anchor: start, focus: start })).toBeNull();
+  expect(commentAnchorOfSelection(store, registry, { type: "text", anchor: { blockId: "p", offset: 2 }, focus: { blockId: "p", offset: 3 } })).toBeNull();
 });

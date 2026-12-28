@@ -13,6 +13,21 @@ const ALL = [...pluginSlashItems, ...calloutVariantSlashItems, ...toggleHeadingS
 const idOf = (item: { id?: string; type: string }) => item.id ?? item.type;
 
 describe("slash items: stable ids, Korean titles, overridable by id", () => {
+  it.each([
+    ["chart", "Month,Visitors", "월,방문자 수"],
+    ["diagram", "Idea --> Draft --> Publish", "아이디어"],
+    ["data-table", "Name,Role", "이름,역할"],
+  ])("localizes new %s samples without changing existing blocks", (id, en, ko) => {
+    const item = pluginSlashItems.find((entry) => entry.id === id)!;
+    const saved = item.create();
+    const localized = localizeSlashItems([item], "ko", { [id]: { title: item.title } })[0]!;
+    expect(JSON.stringify(localized.create().props)).toContain(ko);
+    expect(localized.create().props).toEqual(item.create("ko").props);
+    expect(localized.create("en").props).toEqual(saved.props);
+    expect(item.create().props).toEqual(saved.props);
+    expect(JSON.stringify(saved.props)).toContain(en);
+  });
+
   it("every item has a unique id", () => {
     const ids = ALL.map(idOf);
     expect(new Set(ids).size).toBe(ids.length);

@@ -57,7 +57,7 @@ export function BookmarkView({ block, editor, updateProps, readOnly, selected, l
   const ko = locale === "ko";
   // Empty card (a slash insert): ask for the url right here instead of a dead-end placeholder.
   if (!card.url && updateProps && !readOnly) return <UrlInput kind="bookmark" selected={selected} editor={editor} locale={locale} className={classes.container} onSubmit={(url) => updateProps({ url })} />;
-  if (!card.url) return <div className={classes.container} data-jul-editor-plugin="bookmark" data-state="empty">{ko ? "URL이 없습니다" : "No URL"}</div>;
+  if (!card.url) return <div className={classes.container} data-jul-editor-plugin="bookmark" data-state="empty">{ko ? "URL이 없어요" : "No URL"}</div>;
   return (
     <a className={classes.container} href={card.url} target="_blank" rel="noopener noreferrer" data-jul-editor-plugin="bookmark" data-state={status} data-provider={card.provider} data-kind={card.kind} aria-busy={status === "loading"}>
       <span className={classes.body}>
@@ -67,7 +67,7 @@ export function BookmarkView({ block, editor, updateProps, readOnly, selected, l
         ) : (
           card.description && card.description !== (card.siteName || card.domain) && <span className={classes.description} data-slot="description">{card.description}</span>
         )}
-        {status === "error" && <span className={classes.error} data-slot="error" role="status">{ko ? "미리보기를 불러오지 못했습니다" : "Preview unavailable"}</span>}
+        {status === "error" && <span className={classes.error} data-slot="error" role="status">{ko ? "미리보기를 불러오지 못했어요" : "Preview unavailable"}</span>}
         <span className={classes.meta} data-slot="meta">
           {card.favicon ? <img className={classes.favicon} src={card.favicon} alt="" width={16} height={16} loading="lazy" referrerPolicy="no-referrer" /> : <span className={classes.favicon} data-icon={card.icon} aria-hidden="true" />}
           {card.siteName || card.domain}

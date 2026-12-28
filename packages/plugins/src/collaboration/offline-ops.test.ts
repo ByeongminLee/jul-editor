@@ -134,7 +134,7 @@ describe("lost acknowledgement (server authority)", () => {
     expect(a!.client.isSettled()).toBe(true);
   });
 
-  it("a batch that never arrived is handed over as certain, and its late frame is ignored", async () => {
+  it("a batch that never arrived is handed over as certain, and its late frame gets a snapshot", async () => {
     const hub = serverHub();
     const [a] = await room(hub, ["a"]);
     const stop = swallow(a!.transport, "ops");
@@ -144,7 +144,7 @@ describe("lost acknowledgement (server authority)", () => {
     a!.transport.simulateReconnect();
     await until(() => a!.client.getStatus() === "connected", hub);
     expect(a!.handed.map(([, info]) => info)).toEqual([{ reason: "rejoin", inFlight: 1, unsent: 0, certain: true }]);
-    expect(hub.authority!.handle(late!)).toEqual([]); // the dead connection delivers after all
+    expect(hub.authority!.handle(late!)).toMatchObject([{ t: "snapshot", to: late!.from, sequenced: 0 }]);
     expect(serverText(hub)).toBe("hello");
     type(a!.editor, "a", 5, "?"); // the next batch goes through
     await hub.idle();

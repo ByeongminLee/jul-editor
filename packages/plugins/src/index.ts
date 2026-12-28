@@ -20,5 +20,5 @@ export type { DataTableViewProps, DataTableViewClassNames } from "./data-table-v
 // plugin (comments, collaboration, links, pages, diff ...) is subpath-only.
 export { calloutPlugin } from "./callout";
 export { togglePlugin } from "./toggle";
-export { tocPlugin } from "./toc";
+export { tocPlugin, indexBlockElements } from "./toc";
 export { columnsPlugin } from "./columns";

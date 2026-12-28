@@ -4,7 +4,7 @@
 // only outbound path: undo/redo and programmatic edits are replicated exactly
 // like typing, and no core change is needed to observe ops.
 
-import { applyOp, canonicalStringify, contentLength, sliceContent } from "@jul-editor/core";
+import { applyOp, canonicalStringify, collectSubtreeIds, contentLength, sliceContent } from "@jul-editor/core";
 import type { Block, BlockRecord, Inline, Json, Mark, Op, Registry, Store, TextInline } from "@jul-editor/core";
 import type { WireOp } from "./types.js";
 
@@ -52,39 +52,50 @@ export function sameStore(a: Store, b: Store): boolean {
 // ---- text diff ----------------------------------------------------------------------
 
 interface Unit {
-  c: string | null; // the UTF-16 unit, or null for a non-text inline
-  k: string; // marks / inline identity
-  marks: readonly Mark[];
+  c: string | null; // one code point or a non-text inline
+  end: number; // UTF-16 offset
+  k: string;
+  marks: Map<string, Mark>;
 }
 
 function toUnits(content: readonly Inline[] | undefined): Unit[] {
   const out: Unit[] = [];
+  let end = 0;
   for (const inl of content ?? []) {
     if (inl.type === "text") {
       const t = inl as TextInline;
-      const k = t.marks && t.marks.length ? JSON.stringify(t.marks) : "";
-      for (let i = 0; i < t.text.length; i++) out.push({ c: t.text[i]!, k, marks: t.marks ?? [] });
-    } else out.push({ c: null, k: JSON.stringify(inl), marks: [] });
+      const marks = new Map((t.marks ?? []).map((m) => [canonicalStringify(m), m]));
+      const k = [...marks.keys()].join(",");
+      for (const c of t.text) {
+        end += c.length;
+        out.push({ c, end, k, marks });
+      }
+    } else out.push({ c: null, end: ++end, k: canonicalStringify(inl), marks: new Map() });
   }
   return out;
 }
 
-/** Same text, only marks changed: one setMark per maximal run that gains or
- * loses a mark. Text is never deleted and reinserted for a mark change. */
+/** Compare marks once per run boundary and extend adjacent changes. */
 function markRuns(id: string, a: readonly Unit[], b: readonly Unit[]): WireOp[] {
-  const marks = new Map<string, Mark>();
-  for (const u of [...a, ...b]) for (const m of u.marks) marks.set(canonicalStringify(m), m);
-  const ops: WireOp[] = [];
-  for (const [key, mark] of marks) {
-    const has = (u: Unit) => u.marks.some((m) => canonicalStringify(m) === key);
-    for (const add of [true, false]) {
-      let start = -1;
-      for (let i = 0; i <= a.length; i++) {
-        const hit = i < a.length && a[i]!.c !== null && (add ? !has(a[i]!) && has(b[i]!) : has(a[i]!) && !has(b[i]!));
-        if (hit && start < 0) start = i;
-        if (!hit && start >= 0) {
-          ops.push({ type: "setMark", id, from: start, to: i, mark, add });
-          start = -1;
+  type MarkOp = Extract<WireOp, { type: "setMark" }>;
+  const last = new Map<string, MarkOp>();
+  const ops: MarkOp[] = [];
+  for (let i = 0; i < a.length;) {
+    const from = a[i - 1]?.end ?? 0;
+    const before = a[i]!.marks;
+    const after = b[i]!.marks;
+    while (i < a.length && a[i]!.marks === before && b[i]!.marks === after) i++;
+    const to = a[i - 1]!.end;
+    for (const add of [false, true]) {
+      const other = add ? before : after;
+      for (const [key, mark] of add ? after : before) {
+        if (other.has(key)) continue;
+        const prior = last.get(key);
+        if (prior?.to === from && prior.add === add) prior.to = to;
+        else {
+          const op: MarkOp = { type: "setMark", id, from, to, mark, add };
+          ops.push(op);
+          last.set(key, op);
         }
       }
     }
@@ -92,20 +103,60 @@ function markRuns(id: string, a: readonly Unit[], b: readonly Unit[]): WireOp[] 
   return ops;
 }
 
-/** Minimal common-prefix/suffix diff of two inline sequences as atoms. */
-function diffContent(id: string, before: readonly Inline[] | undefined, after: readonly Inline[] | undefined): WireOp[] {
+const sameUnit = (a: Unit, b: Unit) => a.c === b.c && a.k === b.k;
+
+/** Trim common ends, then preserve matching islands in short edits. */
+function diffContent(id: string, before: Inline[] | undefined, after: Inline[] | undefined): WireOp[] {
   if (before === after || deepEqual(before ?? [], after ?? [])) return [];
   const a = toUnits(before);
   const b = toUnits(after);
   if (a.length === b.length && a.every((u, i) => u.c === b[i]!.c && (u.c !== null || u.k === b[i]!.k))) return markRuns(id, a, b);
   let p = 0;
   const max = Math.min(a.length, b.length);
-  while (p < max && a[p]!.c === b[p]!.c && a[p]!.k === b[p]!.k) p++;
-  let s = 0;
-  while (s < max - p && a[a.length - 1 - s]!.c === b[b.length - 1 - s]!.c && a[a.length - 1 - s]!.k === b[b.length - 1 - s]!.k) s++;
+  while (p < max && sameUnit(a[p]!, b[p]!)) p++;
+  let x = a.length;
+  let y = b.length;
+  while (x > p && y > p && sameUnit(a[x - 1]!, b[y - 1]!)) { x--; y--; }
+
+  // Backtrack right to left so earlier offsets stay valid.
   const ops: WireOp[] = [];
-  if (a.length - s > p) ops.push({ type: "replaceContent", id, from: p, to: a.length - s, inlines: [] });
-  if (b.length - s > p) ops.push({ type: "replaceContent", id, from: p, to: p, inlines: sliceContent([...(after ?? [])], p, b.length - s) });
+  function emit(i: number, j: number) {
+    const from = a[i - 1]?.end ?? 0;
+    if (x > i) ops.push({ type: "replaceContent", id, from, to: a[x - 1]!.end, inlines: [] });
+    if (y > j) ops.push({ type: "replaceContent", id, from, to: from, inlines: sliceContent(after!, b[j - 1]?.end ?? 0, b[y - 1]!.end) });
+  }
+  const m = x - p;
+  const n = y - p;
+  if (m && n && Math.max(m, n) <= 256) {
+    const lcs = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        lcs[i]![j] = sameUnit(a[p + i - 1]!, b[p + j - 1]!)
+          ? 1 + lcs[i - 1]![j - 1]!
+          : Math.max(lcs[i - 1]![j]!, lcs[i]![j - 1]!);
+      }
+    }
+    let i = m;
+    let j = n;
+    while (i && j) {
+      let run = 0;
+      let atom = false; // a mention or chip is worth keeping on its own
+      while (run < i && run < j && sameUnit(a[p + i - run - 1]!, b[p + j - run - 1]!)) atom = a[p + i - ++run]!.c === null || atom;
+      if (run) {
+        // An island shorter than the edit beside it is a chance match: a rewritten sentence stays one edit.
+        const keep = atom || run > Math.max(x - p - i, y - p - j);
+        if (keep) emit(p + i, p + j);
+        i -= run;
+        j -= run;
+        if (keep) {
+          x = p + i;
+          y = p + j;
+        }
+      } else if (lcs[i - 1]![j]! >= lcs[i]![j - 1]!) i--;
+      else j--;
+    }
+  }
+  emit(p, p);
   return ops;
 }
 
@@ -136,26 +187,47 @@ function lis(seq: number[]): Set<number> {
 /**
  * Wire ops that turn `prev` into `next`. O(records) identity/field compares;
  * fine for documents in the thousands of blocks (measured against the core's
- * own O(n) commit copy). Order: inserts and moves in document pre-order of
- * `next` (anchors only ever name already-placed siblings), then content/props/
- * type updates, then removals last (so a survivor can be moved out of a doomed
- * parent first).
+ * own O(n) commit copy). Place containers before their children and move
+ * survivors out before removing parents or converting them to leaves.
  */
 export function diffStores(prev: Store, next: Store): WireOp[] {
   if (prev === next) return [];
-  const old = prev.records;
+  let old = prev.records;
   const cur = next.records;
   const added = new Set<string>();
   const deleted = new Set<string>();
+  const ops: WireOp[] = [];
+  // Rows and cells cannot move outside their containers or change type inside them.
+  const tablePart = (type: string) => type === "tableRow" || type === "tableCell";
+  for (const [id, rec] of cur) {
+    const was = old.get(id);
+    if (!was || was.type === rec.type || !(tablePart(was.type) || tablePart(rec.type))) continue;
+    ops.push({ type: "removeBlock", id });
+    if (old === prev.records) old = new Map(old);
+    for (const child of collectSubtreeIds(prev, id)) old.delete(child);
+  }
   for (const id of cur.keys()) if (!old.has(id)) added.add(id);
   for (const id of old.keys()) if (!cur.has(id)) deleted.add(id);
 
-  const ops: WireOp[] = [];
+  /** Plain text goes in before the type: code takes no marks or mentions, so nothing is
+   * left for the conversion to rewrite. Rich text goes in after it, once the block can hold it. */
+  function retype(was: BlockRecord, rec: BlockRecord): void {
+    const content = rec.content === undefined ? [] : diffContent(rec.id, was.content, rec.content);
+    const type: WireOp = { type: "setType", id: rec.id, blockType: rec.type, props: rec.props };
+    const plainFirst = was.content !== undefined && rec.content?.every((i) => i.type === "text" && !(i as TextInline).marks?.length);
+    ops.push(...(plainFirst ? [...content, type] : [type, ...content]));
+  }
 
+  const splitTables = new Set<string>();
   function payload(id: string): Block {
     const rec = cur.get(id)!;
     const block: Block = { id: rec.id, type: rec.type, props: rec.props };
     if (rec.content !== undefined) block.content = rec.content;
+    // Insert incomplete tables row by row so normalization cannot pad a moved cell.
+    if (rec.type === "table" && rec.childIds.some((row) => !added.has(row) || cur.get(row)!.childIds.some((cell) => !added.has(cell)))) {
+      splitTables.add(id);
+      return block;
+    }
     const kids = rec.childIds.filter((c) => added.has(c));
     if (kids.length) block.children = kids.map(payload);
     return block;
@@ -196,23 +268,33 @@ export function diffStores(prev: Store, next: Store): WireOp[] {
       } else if (!stable.has(c)) {
         ops.push({ type: "moveBlock", id: c, newParentId: parentId, after, before });
       }
-      visit(c, added.has(c));
+      const was = old.get(c);
+      const rec = cur.get(c)!;
+      if (was && was.type !== rec.type && rec.childIds.length) {
+        if (rec.content === undefined && was.content?.length) {
+          ops.push({ type: "replaceContent", id: c, from: 0, to: contentLength(was.content), inlines: [] });
+        }
+        retype(was, rec);
+      }
+      visit(c, added.has(c) && !splitTables.has(c));
     });
   }
   visit(null, false);
+
+  for (const id of deleted) {
+    const pid = old.get(id)!.parentId;
+    if (pid === null || !deleted.has(pid)) ops.push({ type: "removeBlock", id });
+  }
 
   // updates to survivors
   for (const [id, rec] of cur) {
     const was = old.get(id);
     if (!was || rec === was) continue;
     if (rec.type !== was.type) {
-      // A block without content only takes over an empty one, so its text goes first.
-      if (rec.content === undefined && contentLength(was.content) > 0) ops.push({ type: "replaceContent", id, from: 0, to: TO_END, inlines: [] });
-      ops.push({ type: "setType", id, blockType: rec.type, props: rec.props });
-      if (rec.content !== undefined) {
-        ops.push({ type: "replaceContent", id, from: 0, to: TO_END, inlines: [] });
-        if (contentLength(rec.content) > 0) ops.push({ type: "replaceContent", id, from: 0, to: 0, inlines: rec.content! });
-      }
+      if (rec.childIds.length) continue; // done where it was placed
+      // A void cannot inherit text.
+      if (rec.content === undefined) ops.push({ type: "replaceBlock", id, block: payload(id) });
+      else retype(was, rec);
       continue;
     }
     if (!deepEqual(rec.props, was.props)) {
@@ -223,11 +305,6 @@ export function diffStores(prev: Store, next: Store): WireOp[] {
       ops.push({ type: "setProps", id, patch, ...(unset.length ? { unset } : {}) });
     }
     ops.push(...diffContent(id, was.content, rec.content));
-  }
-
-  for (const id of deleted) {
-    const pid = old.get(id)!.parentId;
-    if (pid === null || !deleted.has(pid)) ops.push({ type: "removeBlock", id });
   }
   return ops;
 }

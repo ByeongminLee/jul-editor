@@ -31,21 +31,20 @@ export function ChartTooltipContent({ active, label, payload, valueLabel, classN
     minWidth: 132, padding: "10px 12px", borderRadius: 9,
     background: "var(--chart-tooltip-bg, #191817)",
     border: "1px solid var(--chart-tooltip-border, #49443e)",
-    color: "var(--chart-tooltip-fg, #f8f6f3)",
-    boxShadow: "0 12px 32px #0005", fontSize: 12, lineHeight: 1.45,
+    boxShadow: "0 12px 32px #0005",
   }}>
-    {category !== undefined && category !== "" && <div style={{ fontWeight: 650, marginBottom: 6 }}>{String(category)}</div>}
+    {category !== undefined && category !== "" && <div data-chart-category="" style={{ marginBottom: 6 }}>{String(category)}</div>}
     {payload.map((entry, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: i ? 4 : 0 }}>
       <span aria-hidden="true" style={{ width: 7, height: 7, flex: "0 0 7px", borderRadius: 2, background: entry.payload?.fill ?? entry.color ?? entry.fill ?? COLORS[i % COLORS.length] }} />
-      <span style={{ color: "var(--chart-tooltip-muted, #b7b2ac)", flex: 1 }}>{entry.name !== undefined && entry.name !== "" && payload.length > 1 ? String(entry.name) : valueLabel}</span>
-      <strong style={{ fontVariantNumeric: "tabular-nums", fontWeight: 650 }}>{typeof entry.value === "number" ? new Intl.NumberFormat().format(entry.value) : String(entry.value ?? "")}</strong>
+      <span style={{ flex: 1 }}>{entry.name !== undefined && entry.name !== "" && payload.length > 1 ? String(entry.name) : valueLabel}</span>
+      <strong>{typeof entry.value === "number" ? new Intl.NumberFormat().format(entry.value) : String(entry.value ?? "")}</strong>
     </div>)}
   </div>;
 }
 
 function ChartLegend({ payload, className }: { payload?: ReadonlyArray<{ value?: string; color?: string }>; className?: string }): ReactNode {
   if (!payload?.length) return null;
-  return <div data-chart-legend="" className={className} style={className ? undefined : { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "6px 16px", color: "var(--chart-muted, #aaa39b)", fontSize: 11 }}>
+  return <div data-chart-legend="" className={className} style={className ? undefined : { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "6px 16px" }}>
     {payload.map((entry, i) => <span key={`${entry.value ?? "series"}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
       <span aria-hidden="true" style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: entry.color ?? COLORS[i % COLORS.length] }} />
       {entry.value}
@@ -92,8 +91,8 @@ export default function RechartsChart({ kind, table, x, y, colorBy, palette, cla
 
   if (kind === "radar") return <ResponsiveContainer width="100%" height={280}>
     <RadarChart accessibilityLayer data={data} margin={{ top: 15, right: 20, bottom: 8, left: 20 }}>
-      <PolarGrid stroke="var(--chart-grid, #393630)" />
-      <PolarAngleAxis dataKey="x" tick={{ fill: "var(--chart-muted, #aaa39b)", fontSize: 11 }} />
+      <PolarGrid stroke="var(--chart-grid, #8884)" />
+      <PolarAngleAxis dataKey="x" />
       {series.map((name, i) => <Radar key={name} dataKey={`s${i}`} name={name} fill={color(i)} stroke={color(i)} strokeWidth={2} fillOpacity={0.28} dot={{ r: 2, fill: color(i) }} isAnimationActive={false} />)}
       {tooltip}
       {legend}
@@ -102,7 +101,7 @@ export default function RechartsChart({ kind, table, x, y, colorBy, palette, cla
 
   if (kind === "radial") return <ResponsiveContainer width="100%" height={280}>
     <RadialBarChart accessibilityLayer data={categoryData} cx="50%" cy="48%" innerRadius="24%" outerRadius="78%" startAngle={90} endAngle={-270}>
-      <RadialBar dataKey="y" name={first} background={{ fill: "var(--chart-grid, #393630)" }} cornerRadius={4} isAnimationActive={false} />
+      <RadialBar dataKey="y" name={first} background={{ fill: "var(--chart-grid, #8884)" }} cornerRadius={4} isAnimationActive={false} />
       {tooltip}
       {legend}
     </RadialBarChart>
@@ -111,9 +110,9 @@ export default function RechartsChart({ kind, table, x, y, colorBy, palette, cla
   const Chart = kind === "line" ? LineChart : kind === "area" ? AreaChart : BarChart;
   return <ResponsiveContainer width="100%" height={280}>
     <Chart accessibilityLayer data={data} margin={{ top: 16, right: 18, bottom: 8, left: 0 }}>
-      <CartesianGrid vertical={false} stroke="var(--chart-grid, #393630)" strokeDasharray="3 4" />
-      <XAxis dataKey="x" axisLine={false} tickLine={false} tickMargin={11} tick={{ fill: "var(--chart-muted, #aaa39b)", fontSize: 11 }} />
-      <YAxis axisLine={false} tickLine={false} tickMargin={8} width={36} tick={{ fill: "var(--chart-muted, #aaa39b)", fontSize: 11 }} />
+      <CartesianGrid vertical={false} stroke="var(--chart-grid, #8884)" strokeDasharray="3 4" />
+      <XAxis dataKey="x" axisLine={false} tickLine={false} tickMargin={11} />
+      <YAxis axisLine={false} tickLine={false} tickMargin={8} width={36} />
       {tooltip}
       {legend}
       {kind === "line" && series.map((name, i) => <Line key={name} type="monotone" dataKey={`s${i}`} name={name} stroke={color(i)} strokeWidth={2.5} dot={{ r: 2.5, fill: color(i), strokeWidth: 0 }} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface, #181715)" }} isAnimationActive={false} />)}

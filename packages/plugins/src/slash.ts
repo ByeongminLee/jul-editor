@@ -21,7 +21,8 @@ export interface SlashItem {
   title: string;
   /** Includes Korean synonyms so a Korean IME query still matches. */
   keywords: string[];
-  create: () => Block;
+  /** Creates a new block with localized sample content where available. */
+  create: (locale?: "en" | "ko") => Block;
   /** `@jul-editor/react` label key that localizes `title` (e.g. "slashChart"). */
   labelKey?: string;
 }

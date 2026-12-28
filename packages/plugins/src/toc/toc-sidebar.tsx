@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Doc, Editor } from "@jul-editor/core";
-import { findBlockEl, navigateToHeading, scrollToHeading } from "./navigate.js";
+import { indexBlockElements, navigateToHeading, scrollToHeading } from "./navigate.js";
 import { pickActiveIndex } from "./outline.js";
 import type { OutlineEntry, OutlineOptions } from "./outline.js";
 import { useOutline } from "./use-outline.js";
@@ -41,7 +41,7 @@ export interface TocSidebarProps extends OutlineOptions {
 export function TocSidebar(props: TocSidebarProps): ReactNode {
   const { editor, doc, scrollContainer, contentRoot, activeOffset = 96, expanded, onNavigate, locale, minHeadings = 2, minLevel, maxLevel } = props;
   const classes = typeof props.className === "string" ? { container: props.className } : (props.className ?? {});
-  const outline = useOutline(editor, { minLevel, maxLevel }, doc);
+  const outline = useOutline(editor, { minLevel, maxLevel, mentionText: props.mentionText }, doc);
   const [hover, setHover] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const open = expanded ?? hover;
@@ -54,7 +54,8 @@ export function TocSidebar(props: TocSidebarProps): ReactNode {
     const root: ParentNode | null = editor ? editor.getRoot() : (contentRoot ?? (typeof document === "undefined" ? null : document));
     if (!root) return;
     const measure = () => {
-      const tops = outline.map((e) => findBlockEl(root, e.id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY);
+      const blocks = indexBlockElements(root);
+      const tops = outline.map((e) => blocks.get(e.id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY);
       const idx = pickActiveIndex(tops, activeOffset);
       setActiveId(idx >= 0 ? outline[idx]!.id : null);
     };

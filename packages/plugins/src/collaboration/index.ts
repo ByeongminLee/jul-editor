@@ -4,8 +4,8 @@
 
 export { createCollaboration } from "./client.js";
 export type { CollabClient, CollabClientStats, CollaborationOptions, OfflineOpsInfo, OfflineOpsReason } from "./client.js";
-export { createAuthority } from "./authority.js";
-export type { Authority, AuthorityOptions } from "./authority.js";
+export { applyPinned, createAuthority, settle } from "./authority.js";
+export type { Authority, AuthorityOptions, ClientBatches } from "./authority.js";
 export { createBroadcastChannelTransport } from "./broadcast-channel-transport.js";
 export type { BroadcastChannelTransportOptions } from "./broadcast-channel-transport.js";
 export { createMemoryHub, createMemoryTransport } from "./memory-transport.js";

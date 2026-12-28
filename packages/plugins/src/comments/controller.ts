@@ -9,8 +9,8 @@
 import { newId } from "@jul-editor/core";
 import type { Editor, Registry, Selection } from "@jul-editor/core";
 import type { CommentAdapter } from "./adapter.js";
-import { commentMarkOps, docOrder, findCommentRanges, quoteOfSelection, rangesOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
-import type { CommentAuthor, CommentThread, ThreadRange } from "./types.js";
+import { commentMarkOps, docOrder, findCommentRanges, commentAnchorOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
+import type { CommentAnchor, CommentAuthor, CommentThread, ThreadRange } from "./types.js";
 
 export type CommentFilter = "all" | "open" | "resolved";
 
@@ -103,7 +103,7 @@ export interface CommentsController {
 const THREAD_ATTR = "data-mark-thread-id";
 
 export function createCommentsController(options: CommentsControllerOptions): CommentsController {
-  const { editor, adapter, registry } = options;
+  const { editor, adapter, registry = editor.getRegistry() } = options;
   const threads = new Map<string, CommentThread>();
   const listeners = new Set<() => void>();
   let destroyed = false;
@@ -202,21 +202,20 @@ export function createCommentsController(options: CommentsControllerOptions): Co
   function beginDraft(): boolean {
     const sel = editor.getState().selection;
     if (!sel || sel.type !== "text") return false;
-    if (sel.anchor.blockId === sel.focus.blockId && sel.anchor.offset === sel.focus.offset) return false;
-    const quote = quoteOfSelection(editor.getState().store, registry, sel);
-    if (!quote) return false;
-    set({ draft: { type: "text", selection: sel, quote }, error: false });
+    const anchor = commentAnchorOfSelection(editor.getState().store, registry, sel);
+    if (anchor?.type !== "text") return false;
+    set({ draft: { type: "text", selection: sel, quote: anchor.quote }, error: false });
     return true;
   }
 
   /** Client mode: puts the mark where the quote is now. The text may have moved while the
    * request was in flight (a collaborator typed), so this uses the same rule the server does
    * (commentMarkOps) instead of the selection captured before the await. */
-  function markClient(threadId: string, quote: string, ranges: ThreadRange[]): void {
-    const ops = commentMarkOps(editor.getState().store, editor.getRegistry(), { type: "text", quote, ranges }, threadId);
+  function markClient(threadId: string, anchor: CommentAnchor): void {
+    const ops = commentMarkOps(editor.getState().store, editor.getRegistry(), anchor, threadId);
     if (!ops) return;
     editor.update((tx) => {
-      for (const op of ops) if (op.type === "setMark") tx.setMark(op.id, op.from, op.to, op.mark, op.add);
+      for (const op of ops) tx.setMark(op.id, op.from, op.to, op.mark, op.add);
       return tx;
     });
   }
@@ -229,17 +228,17 @@ export function createCommentsController(options: CommentsControllerOptions): Co
     if (draft.type === "text") {
       // the doc may have moved on while the box was open: only mark if the same text is still there
       const store = editor.getState().store;
-      if (quoteOfSelection(store, registry, draft.selection) !== draft.quote) {
+      const anchor = commentAnchorOfSelection(store, registry, draft.selection);
+      if (anchor?.type !== "text" || anchor.quote !== draft.quote) {
         set({ draft: null, error: false });
         return null;
       }
-      const ranges = rangesOfSelection(store, registry, draft.selection);
-      const thread = await guarded(() => adapter.createThread({ id, anchor: { type: "text", quote: draft.quote, ranges }, body: text, author: author() }));
+      const thread = await guarded(() => adapter.createThread({ id, anchor, body: text, author: author() }));
       if (!thread) {
         set({ error: true });
         return null;
       }
-      if (!serverMarks) markClient(id, draft.quote, ranges);
+      if (!serverMarks) markClient(id, anchor);
       set({ draft: null, selectedThreadId: id, error: false });
       refresh();
       options.onThreadCreated?.(thread);

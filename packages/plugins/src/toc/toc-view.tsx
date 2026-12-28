@@ -30,17 +30,17 @@ export function TocView({ block, editor, readOnly, className, onNavigate, emptyT
   const classes = typeof className === "string" ? { container: className } : (className ?? {});
   const ko = locale === "ko";
 
-  const go = (entry: OutlineEntry) => {
+  const go = (entry: OutlineEntry, link: HTMLAnchorElement) => {
     if (onNavigate) onNavigate(entry, editor);
     else if (editor && !readOnly) navigateToHeading(editor, entry.id);
-    else if (typeof document !== "undefined") scrollToHeading(document, entry.id);
+    else scrollToHeading(link.closest("[data-jul-editor-view]") ?? editor?.getRoot() ?? link.ownerDocument, entry.id);
   };
 
   return (
     <nav data-jul-toc="" aria-label={ko ? "목차" : "Table of contents"} className={classes.container}>
       {outline.length === 0 ? (
         <p data-toc-empty="" className={classes.empty}>
-          {emptyText ?? (ko ? "제목을 추가하면 목차가 표시됩니다" : "Add headings to build the table of contents")}
+          {emptyText ?? (ko ? "제목을 추가하면 목차가 표시돼요" : "Add headings to build the table of contents")}
         </p>
       ) : (
         <ul data-toc-list="">
@@ -53,7 +53,7 @@ export function TocView({ block, editor, readOnly, className, onNavigate, emptyT
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.preventDefault();
-                  go(entry);
+                  go(entry, e.currentTarget);
                 }}
               >
                 {entry.text || (ko ? "제목 없음" : "Untitled")}

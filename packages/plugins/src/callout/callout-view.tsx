@@ -9,7 +9,7 @@
 //    block wrapper of its own), it renders the whole `<aside>` around that body instead.
 // Headless like the other plugin views: data attributes + class slots, no inline styles; an
 // optional ready-made stylesheet is exported as CALLOUT_CSS (CSS variables per color).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { PluginViewProps } from "../view-props.js";
 import { CALLOUT_COLORS, CALLOUT_DEFAULT_ICONS, readCallout } from "./block.js";
@@ -42,7 +42,15 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
   const { icon, color, resolvedIcon } = readCallout(block.props);
   const classes = cls(className);
   const [picking, setPicking] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
   const ko = locale === "ko";
+  useEffect(() => {
+    const dialog = picker.current;
+    if (!dialog || dialog.contains(dialog.ownerDocument.activeElement)) return;
+    const checked = dialog.querySelector<HTMLElement>('[aria-checked="true"]');
+    (checked ?? dialog.querySelector<HTMLElement>("button,input,select,textarea,[tabindex]") ?? dialog).focus();
+  }, [picking]);
 
   if (readOnly && children !== undefined) {
     return (
@@ -61,18 +69,24 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
     );
   }
 
+  const close = () => {
+    setPicking(false);
+    trigger.current?.focus();
+  };
   const pick = (emoji: string) => {
     updateProps?.({ icon: emoji === CALLOUT_DEFAULT_ICONS[color] ? "" : emoji });
-    setPicking(false);
+    close();
   };
 
   return (
     <span data-jul-callout-chrome="" data-color={color} className={classes.container}>
       <button
         type="button"
+        ref={trigger}
         data-callout-icon="" data-callout-icon-button=""
         className={classes.iconButton}
         aria-label={ko ? "아이콘 변경" : "Change icon"}
+        aria-haspopup="dialog"
         aria-expanded={picking}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setPicking((v) => !v)}
@@ -80,9 +94,16 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
         {resolvedIcon}
       </button>
       {picking && (
-        <div data-callout-picker="" role="dialog" className={classes.picker}>
+        <div ref={picker} data-callout-picker="" role="dialog" aria-label={ko ? "아이콘 변경" : "Change icon"} className={classes.picker}
+          tabIndex={-1} onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
+          }}>
           {renderPicker ? (
-            renderPicker({ current: resolvedIcon, pick, close: () => setPicking(false) })
+            renderPicker({ current: resolvedIcon, pick, close })
           ) : (
             <>
               <div data-callout-emojis="">
@@ -93,11 +114,22 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
                 ))}
               </div>
               <div data-callout-colors="" role="radiogroup" aria-label={ko ? "색상" : "Color"}>
-                {CALLOUT_COLORS.map((c) => (
+                {CALLOUT_COLORS.map((c, i) => (
                   <button
                     key={c}
                     type="button"
                     role="radio"
+                    tabIndex={c === color ? 0 : -1}
+                    onKeyDown={(e) => {
+                      const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+                      if (!step) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const count = CALLOUT_COLORS.length;
+                      const next = e.currentTarget.parentElement!.children[(i + step + count) % count] as HTMLButtonElement;
+                      next.focus();
+                      next.click();
+                    }}
                     aria-checked={c === color}
                     aria-label={c}
                     data-swatch={c}

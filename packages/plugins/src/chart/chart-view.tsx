@@ -144,9 +144,17 @@ export function ChartView({ block, editor, selected, updateProps, readOnly, loca
 
   return (
     <div onKeyDown={controls.onKeyDown} onPointerDown={controls.onPointerDown} data-jul-editor-plugin="chart" data-jul-editor-chart-kind={kind} className={classes.container} style={chartThemeStyle(theme)}>
+      <style>{`
+        :where([data-jul-editor-plugin="chart"] .recharts-text) { font-size: 11px; fill: var(--chart-muted, #aaa39b); }
+        :where([data-jul-editor-plugin="chart"] [data-chart-legend]) { font-size: 11px; color: var(--chart-muted, #aaa39b); }
+        :where([data-jul-editor-plugin="chart"] [data-chart-tooltip]) { font-size: 12px; line-height: 1.45; color: var(--chart-tooltip-fg, #f8f6f3); }
+        :where([data-jul-editor-plugin="chart"] [data-chart-tooltip] span) { color: var(--chart-tooltip-muted, #b7b2ac); }
+        :where([data-jul-editor-plugin="chart"] [data-chart-category]) { font-weight: 650; }
+        :where([data-jul-editor-plugin="chart"] [data-chart-tooltip] strong) { font-weight: 650; font-variant-numeric: tabular-nums; }
+      `}</style>
       {state.status === "loading" && <div data-jul-editor-plugin="chart-loading" className={classes.status} role="status">{t("Loading chart…", "차트 불러오는 중…")}</div>}
       {state.status === "missing-resolver" && <div data-jul-editor-plugin="missing-resolver" className={classes.status}>{t(state.message ?? "Add a data resolver.", "외부 데이터를 사용하려면 ResolveDataProvider를 연결하세요.")}</div>}
-      {state.status === "error" && <div data-jul-editor-plugin="chart-error" className={classes.status}>{t(state.message ?? "Could not load chart data.", `차트 데이터를 불러오지 못했습니다: ${state.message ?? ""}`)}</div>}
+      {state.status === "error" && <div data-jul-editor-plugin="chart-error" className={classes.status}>{t(state.message ?? "Could not load chart data.", `차트 데이터를 불러오지 못했어요: ${state.message ?? ""}`)}</div>}
       {state.status === "ready" && (!table.rows.length || !y ? (
         <div data-jul-editor-plugin="chart-empty" className={classes.status}>{t("Add data rows with a numeric column to preview the chart.", "차트를 보려면 숫자 열이 있는 데이터 행을 추가하세요.")}</div>
       ) : (

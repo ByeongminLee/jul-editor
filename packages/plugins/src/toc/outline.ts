@@ -3,7 +3,7 @@
 // "Headings" are `heading` blocks and toggle headings (`toggle` with level 1-3), at any nesting
 // depth (inside callouts, toggles, columns ...), in document order.
 import { isText } from "@jul-editor/core";
-import type { Block, Doc, Inline, Json, Store } from "@jul-editor/core";
+import type { Block, Doc, Inline, Json, MentionInline, Store } from "@jul-editor/core";
 
 export interface OutlineEntry {
   id: string;
@@ -17,10 +17,17 @@ export interface OutlineEntry {
 export interface OutlineOptions {
   minLevel?: number;
   maxLevel?: number;
+  /** Overrides the stored label when formatting a heading mention. */
+  mentionText?: (mention: MentionInline) => string;
 }
 
-function plain(content: Inline[] | undefined): string {
-  return (content ?? []).map((i) => (isText(i) ? i.text : i.type === "mention" ? String((i as { attrs?: { label?: string } }).attrs?.label ?? "") : "")).join("").replace(/\s+/g, " ").trim();
+function plain(content: Inline[] | undefined, mentionText: OutlineOptions["mentionText"]): string {
+  return (content ?? []).map((i) => {
+    if (isText(i)) return i.text;
+    if (i.type !== "mention" || !i.attrs) return "";
+    const mention = i as MentionInline;
+    return mentionText ? mentionText(mention) : mention.attrs.label;
+  }).join("").replace(/\s+/g, " ").trim();
 }
 
 /** Heading level of a block type/props pair, or 0 when it is not a heading. */
@@ -55,7 +62,7 @@ export function extractOutline(store: Store, opts: OutlineOptions = {}): Outline
     const rec = store.records.get(id);
     if (!rec) return;
     const level = headingLevelOf(rec.type, rec.props);
-    if (level && inRange(level, opts)) flat.push({ id, level, text: plain(rec.content) });
+    if (level && inRange(level, opts)) flat.push({ id, level, text: plain(rec.content, opts.mentionText) });
     for (const c of rec.childIds) visit(c);
   };
   for (const id of store.rootIds) visit(id);
@@ -66,7 +73,7 @@ export function extractOutlineFromDoc(doc: Doc, opts: OutlineOptions = {}): Outl
   const flat: Omit<OutlineEntry, "depth">[] = [];
   const visit = (b: Block) => {
     const level = headingLevelOf(b.type, b.props ?? {});
-    if (level && inRange(level, opts)) flat.push({ id: b.id, level, text: plain(b.content) });
+    if (level && inRange(level, opts)) flat.push({ id: b.id, level, text: plain(b.content, opts.mentionText) });
     for (const c of b.children ?? []) visit(c);
   };
   for (const b of doc.blocks) visit(b);

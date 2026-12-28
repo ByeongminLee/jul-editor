@@ -145,20 +145,63 @@ export function it(x: WireOp, y: WireOp, xWins: boolean): WireOp[] {
   return [x];
 }
 
+function atoms(ops: WireOp[]): WireOp[] {
+  const mixed = (op: WireOp): op is ContentOp => isContent(op) && !isInsert(op) && op.inlines.length > 0;
+  if (!ops.some(mixed)) return ops;
+  const out: WireOp[] = [];
+  for (const op of ops) {
+    if (mixed(op)) out.push({ ...op, inlines: [] }, { ...op, to: op.from });
+    else out.push(op);
+  }
+  return out;
+}
+
 /** Grid transform of two op lists: returns `as` rewritten to apply after `bs`
  * and `bs` rewritten to apply after `as`. `aWins`: `as` is the earlier-
  * sequenced side. */
 export function transformLists(as: WireOp[], bs: WireOp[], aWins: boolean): [WireOp[], WireOp[]] {
-  if (as.length === 0 || bs.length === 0) return [as, bs];
+  as = atoms(as);
+  bs = atoms(bs);
+  if (!as.length || !bs.length) return [as, bs];
   if (as.length === 1 && bs.length === 1) return [it(as[0]!, bs[0]!, aWins), it(bs[0]!, as[0]!, !aWins)];
-  if (as.length > 1) {
-    const [a1, bs1] = transformLists([as[0]!], bs, aWins);
-    const [aRest, bs2] = transformLists(as.slice(1), bs1, aWins);
-    return [[...a1, ...aRest], bs2];
+
+  // Only operations on the same id interact. Keep original slots for replay.
+  const rows = new Map<string, { op: WireOp; slot: number }[]>();
+  const right: WireOp[][] = bs.map((op, slot) => {
+    if (!("id" in op)) return [op];
+    let row = rows.get(op.id);
+    if (!row) rows.set(op.id, (row = []));
+    row.push({ op, slot });
+    return [];
+  });
+  const left: WireOp[] = [];
+  const pending: { op: WireOp; start: number }[] = [];
+  for (const a of as) {
+    const row = "id" in a ? rows.get(a.id) : undefined;
+    if (!row?.length) {
+      left.push(a);
+      continue;
+    }
+    pending.push({ op: a, start: 0 });
+    while (pending.length) {
+      const { op, start } = pending.pop()!;
+      let x: WireOp | undefined = op;
+      for (let i = start; x && i < row.length;) {
+        const cell = row[i]!;
+        const xs = it(x, cell.op, aWins);
+        const ys = it(cell.op, x, !aWins);
+        if (ys.length === 1) cell.op = ys[0]!;
+        else row.splice(i, 1, ...ys.map((y) => ({ op: y, slot: cell.slot })));
+        i += ys.length;
+        // Finish the first split piece before crossing the rest with the updated suffix.
+        for (let j = xs.length - 1; j > 0; j--) pending.push({ op: xs[j]!, start: i });
+        x = xs[0];
+      }
+      if (x) left.push(x);
+    }
   }
-  const [a1, b1] = transformLists(as, [bs[0]!], aWins);
-  const [a2, bRest] = transformLists(a1, bs.slice(1), aWins);
-  return [a2, [...b1, ...bRest]];
+  for (const row of rows.values()) for (const { op, slot } of row) right[slot]!.push(op);
+  return [left, right.flat()];
 }
 
 // ---- point / selection mapping (carets, remote presence) -----------------------
@@ -169,7 +212,7 @@ export function mapOffset(offset: number, blockId: string, op: WireOp): number {
   if (!isContent(op) || op.id !== blockId) return offset;
   if (isInsert(op)) return offset > op.from ? offset + lenOf(op) : offset;
   if (offset <= op.from) return offset;
-  if (offset >= op.to) return offset - (op.to - op.from);
+  if (offset > op.to) return offset - (op.to - op.from) + lenOf(op);
   return op.from;
 }
 

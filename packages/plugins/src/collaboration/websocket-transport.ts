@@ -40,6 +40,8 @@ export interface WebSocketTransportOptions {
   WebSocketImpl?: new (url: string, protocols?: string | string[]) => WebSocketLike;
   /** Reconnect with exponential backoff (default true; delay doubles up to maxDelayMs). */
   reconnect?: boolean;
+  /** Called on socket closure before scheduling a retry. */
+  onClose?: (event: { code?: number; reason?: string }) => void;
   reconnectDelayMs?: number;
   maxDelayMs?: number;
 }
@@ -62,22 +64,25 @@ export function createWebSocketTransport(options: WebSocketTransportOptions): Co
   const statusHandlers = new Set<(s: CollabTransportStatus) => void>();
   let socket: WebSocketLike | null = null;
   let closedByUs = false;
+  let rejectConnect: ((e: unknown) => void) | undefined;
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
   const queue: string[] = []; // sent before the socket opened
 
   const emitStatus = (s: CollabTransportStatus) => statusHandlers.forEach((h) => h(s));
 
-  function open(docId: string, clientId: string, onFirstOpen?: () => void, onFirstFail?: (e: unknown) => void): void {
+  function open(docId: string, clientId: string, onFirstOpen?: () => void): void {
     const Impl = options.WebSocketImpl ?? (globalThis as { WebSocket?: WebSocketTransportOptions["WebSocketImpl"] }).WebSocket;
     if (!Impl) throw new Error("WebSocket is not available in this environment");
     const url = options.buildUrl ? options.buildUrl(options.url, docId, clientId) : `${options.url}?doc=${encodeURIComponent(docId)}&client=${encodeURIComponent(clientId)}`;
     const ws = new Impl(url, options.protocols);
     socket = ws;
     ws.onopen = () => {
+      if (socket !== ws) return;
       const wasRetry = attempt > 0;
       attempt = 0;
       for (const frame of queue.splice(0)) ws.send(frame);
+      rejectConnect = undefined;
       onFirstOpen?.();
       onFirstOpen = undefined;
       if (wasRetry) emitStatus("connected");
@@ -91,13 +96,19 @@ export function createWebSocketTransport(options: WebSocketTransportOptions): Co
       }
     };
     ws.onerror = (e) => {
-      onFirstFail?.(e);
-      onFirstFail = undefined;
+      if (socket !== ws) return;
+      rejectConnect?.(e);
+      rejectConnect = undefined;
     };
-    ws.onclose = () => {
-      if (closedByUs) return;
+    ws.onclose = (event) => {
+      if (socket !== ws) return;
+      rejectConnect?.(new Error("WebSocket closed before opening"));
+      rejectConnect = undefined;
+      socket = null;
       emitStatus("disconnected");
-      if (options.reconnect === false) return;
+      const { code, reason } = (event ?? {}) as { code?: number; reason?: string };
+      options.onClose?.({ code, reason });
+      if (closedByUs || socket || options.reconnect === false) return;
       const delay = Math.min(options.maxDelayMs ?? 15000, (options.reconnectDelayMs ?? 500) * 2 ** attempt++);
       retry = setTimeout(() => open(docId, clientId), delay);
     };
@@ -106,8 +117,16 @@ export function createWebSocketTransport(options: WebSocketTransportOptions): Co
   return {
     authority: "server",
     connect(docId, clientId) {
+      rejectConnect?.(new Error("WebSocket connection replaced"));
+      if (retry) clearTimeout(retry);
+      const old = socket;
+      socket = null;
+      old?.close();
       closedByUs = false;
-      return new Promise<void>((resolve, reject) => open(docId, clientId, resolve, reject));
+      return new Promise<void>((resolve, reject) => {
+        rejectConnect = reject;
+        open(docId, clientId, resolve);
+      });
     },
     send(message) {
       const frame = JSON.stringify(message);
@@ -124,9 +143,12 @@ export function createWebSocketTransport(options: WebSocketTransportOptions): Co
     },
     disconnect() {
       closedByUs = true;
+      rejectConnect?.(new Error("WebSocket disconnected before opening"));
+      rejectConnect = undefined;
       if (retry) clearTimeout(retry);
-      socket?.close();
+      const ws = socket;
       socket = null;
+      ws?.close();
     },
   };
 }

@@ -47,6 +47,30 @@ describe("createWebSocketTransport (fake socket; not verified against a real ser
     expect(t.authority).toBe("server");
   });
 
+  it("rejects before open and reports the close reason", async () => {
+    const event = { code: 1001, reason: "closed" };
+    const closed: unknown[] = [];
+    const t = createWebSocketTransport({ url: "wss://x.test", WebSocketImpl: FakeSocket, reconnect: false, onClose: (e) => closed.push(e) });
+    const pending = t.connect("d", "c");
+    FakeSocket.all.at(-1)!.onclose?.(event);
+    await expect(Promise.race([pending, Promise.resolve("pending")])).rejects.toBeDefined();
+    expect(closed).toEqual([event]);
+    const failed = t.connect("d", "c");
+    FakeSocket.all.at(-1)!.onerror?.(event);
+    await expect(failed).rejects.toBe(event);
+  });
+
+  it("allows onClose to cancel reconnection", async () => {
+    FakeSocket.all = [];
+    const t = createWebSocketTransport({ url: "wss://x.test", WebSocketImpl: FakeSocket, reconnectDelayMs: 1, onClose: () => t.disconnect() });
+    const pending = t.connect("d", "c");
+    FakeSocket.all[0]!.open();
+    await pending;
+    FakeSocket.all[0]!.onclose?.({});
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
   it("reports disconnect, reconnects with backoff and announces the recovery", async () => {
     FakeSocket.all = [];
     const t = createWebSocketTransport({ url: "wss://x.test", WebSocketImpl: FakeSocket as never, reconnectDelayMs: 5 });
@@ -90,4 +114,13 @@ describe("createBroadcastChannelTransport", () => {
     b.disconnect();
     other.disconnect();
   });
+});
+
+it("settles the first connect when a second one replaces it", async () => {
+  const t = createWebSocketTransport({ url: "wss://x.test", WebSocketImpl: FakeSocket });
+  const first = t.connect("d", "c");
+  const second = t.connect("d", "c");
+  await expect(first).rejects.toThrow("replaced");
+  t.disconnect();
+  await expect(second).rejects.toThrow();
 });

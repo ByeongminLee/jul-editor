@@ -1,6 +1,6 @@
 
-export { commentMark, COMMENT_MARK, addCommentMark, removeCommentMark, findCommentRanges, threadIdOf, threadIdsAtPoint, quoteOfSelection } from "./mark.js";
-export type { ThreadRange } from "./mark.js";
+export { commentMark, COMMENT_MARK, addCommentMark, removeCommentMark, findCommentRanges, threadIdOf, threadIdsAtPoint, quoteOfSelection, commentAnchorOfSelection, withoutComments } from "./mark.js";
+export type { SetMarkOp, ThreadRange } from "./mark.js";
 export { createMemoryCommentAdapter, createBroadcastCommentAdapter } from "./adapter.js";
 export type { CommentAdapter, MemoryCommentAdapter, MemoryCommentAdapterOptions } from "./adapter.js";
 export { createCommentsController, filterThreads, COMMENT_THREAD_ATTR } from "./controller.js";

@@ -19,7 +19,7 @@ const UI = {
     addedLines: "Added lines", deletedLines: "Deleted lines",
   },
   ko: {
-    workspace: "코드 작업 공간", openFiles: "열린 파일", files: "파일", empty: "아직 파일이 없습니다",
+    workspace: "코드 작업 공간", openFiles: "열린 파일", files: "파일", empty: "아직 파일이 없어요",
     settings: "코드 작업 공간 설정", title: "제목", tree: "파일 트리", tabs: "탭",
     lineNumbers: "줄 번호", addFile: "파일 추가", removeFile: "파일 삭제",
     filePath: "파일 경로", language: "언어", code: "코드",

@@ -75,15 +75,17 @@ export function chipOf(inline: Inline | undefined): { kind: typeof STATUS_KIND |
 
 /**
  * Replaces the chip at `offset` (a mention counts as one UTF-16 unit) of a text block with `next`,
- * through the store (one undo step). Returns false when the block has no chip at that offset.
+ * through the store (one undo step). Returns false if the chip is missing or no longer matches `expected`.
  */
-export function replaceChipAt(editor: Editor, blockId: string, offset: number, next: Inline): boolean {
+export function replaceChipAt(editor: Editor, blockId: string, offset: number, next: Inline, expected?: { kind: string; id: string }): boolean {
   const rec = editor.getState().store.records.get(blockId);
   if (!rec || !rec.content) return false;
   let at = 0;
   for (const inline of rec.content) {
     const width = inline.type === "text" ? (inline as { text: string }).text.length : 1;
-    if (at === offset && chipOf(inline)) {
+    if (at === offset) {
+      const chip = chipOf(inline);
+      if (!chip || (expected && (chip.kind !== expected.kind || chip.id !== expected.id))) return false;
       editor.update((tx) => tx.replaceContent(blockId, offset, offset + 1, [next]));
       return true;
     }

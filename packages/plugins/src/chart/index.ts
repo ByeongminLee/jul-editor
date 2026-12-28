@@ -17,5 +17,5 @@ export const chartSlashItem: SlashItem = {
   title: "Chart",
   labelKey: "slashChart",
   keywords: ["chart", "graph", "bar", "line", "pie", "radar", "radial", "차트", "그래프"],
-  create: () => ({ id: newId(), type: "chart", props: { source: { type: "inline", csv: "Month,Visitors\nJan,120\nFeb,160\nMar,140\nApr,220" } } }),
+  create: (locale) => ({ id: newId(), type: "chart", props: { source: { type: "inline", csv: locale === "ko" ? "월,방문자 수\n1월,120\n2월,160\n3월,140\n4월,220" : "Month,Visitors\nJan,120\nFeb,160\nMar,140\nApr,220" } } }),
 };

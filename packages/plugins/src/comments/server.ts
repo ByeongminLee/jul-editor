@@ -3,5 +3,6 @@
 // relays the ops to readers (editor.applyRemote). The author in a createThread call comes from
 // the client: the host must take the author from its session and ignore the one sent.
 
-export { commentMark, COMMENT_MARK, findCommentRanges, quoteOfRanges, threadIdOf, commentMarkOps, removeCommentMarkOps, MAX_ANCHOR_RANGES } from "./mark.js";
+export { commentAnchorOfSelection, withoutComments, commentMark, COMMENT_MARK, findCommentRanges, quoteOfRanges, threadIdOf, commentMarkOps, removeCommentMarkOps, MAX_ANCHOR_RANGES } from "./mark.js";
+export type { SetMarkOp } from "./mark.js";
 export type { CommentAnchor, CommentAuthor, CommentThread, Comment, NewThreadInput, ThreadRange, CommentChange } from "./types.js";

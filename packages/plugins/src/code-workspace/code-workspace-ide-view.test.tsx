@@ -24,6 +24,22 @@ function workspace(initialFiles: CodeWorkspaceFile[] = sampleFiles, theme?: { ba
   return { ...render(<Harness />), current: () => current };
 }
 
+it("allows classes to override workspace defaults including the narrow layout", () => {
+  const view = render(<><style>{".custom { font-size: 17px; min-height: 60px; grid-template-columns: 1fr; border-right: 0; }"}</style>
+    <CodeWorkspaceIDEView readOnly block={{ id: "w", type: "codeWorkspace", props: { files: sampleFiles } }} />
+  </>);
+  const root = view.getByRole("region");
+  const tree = view.getByRole("complementary");
+  expect(getComputedStyle(root).minHeight).toBe("320px");
+  expect(getComputedStyle(root).fontSize).toBe("12px");
+  root.className = tree.className = "custom";
+  expect(getComputedStyle(root).fontSize).toBe("17px");
+  expect(getComputedStyle(root).gridTemplateColumns).toBe("1fr");
+  expect(getComputedStyle(root).minHeight).toBe("60px");
+  expect(getComputedStyle(tree).borderRightWidth).toBe("0px");
+  expect(view.container.querySelector("section style")!.textContent).not.toContain("!important");
+});
+
 it("opens files in IDE tabs and edits code directly with a preset theme", () => {
   const view = workspace(sampleFiles, { background: "#123456" });
   const root = view.container.querySelector('[data-jul-editor-plugin="code-workspace-ide"]') as HTMLElement;
@@ -300,7 +316,7 @@ it.each([
   ['en', 'src', 'That name is already in use.'],
   ['ko', '', '이름을 입력하세요.'],
   ['ko', '../bad', '슬래시, . 또는 .. 없이 올바른 이름을 입력하세요.'],
-  ['ko', 'src', '이미 사용 중인 이름입니다.'],
+  ['ko', 'src', '이미 사용 중인 이름이에요.'],
 ] as const)('explains the %s create error for %s', (locale, name, message) => {
   const view = render(<CodeWorkspaceIDEView locale={locale} selected block={{ id: 'w', type: 'codeWorkspace', props: { files: [{ path: 'src/a.ts', language: 'ts', code: '' }] } }} updateProps={() => {}} />);
   fireEvent.click(view.getByRole('button', { name: locale === 'ko' ? '새 파일' : 'New file' }));
@@ -319,7 +335,7 @@ it('localizes rename and move errors and explains them like create errors', () =
   expect(view.getByRole('alert').textContent).toBe('이름을 입력하세요.');
   fireEvent.change(input, { target: { value: 'b.ts' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(view.getByRole('alert').textContent).toBe('이미 사용 중이거나 옮길 수 없는 경로입니다.');
+  expect(view.getByRole('alert').textContent).toBe('이미 사용 중이거나 옮길 수 없는 경로예요.');
 });
 
 it("localizes IDE action labels in Korean", () => {
