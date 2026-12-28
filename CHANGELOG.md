@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-alpha.3
+
+- `Editor.SlashMenu` takes `startOfLine={false}` to open after a space inside a line too.
+- A status or date chip picked from the slash menu goes into the line, and into table cells, instead of a new paragraph.
+
 ## 0.3.0-alpha.2
 
 - `EditorView` draws the same blocks as the editor (checked boxes, callouts, decisions, table cells) and takes `marks`, `inlines` and `mentionKinds`.

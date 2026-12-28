@@ -47,6 +47,23 @@ describe("selectSlashItem", () => {
     expect(out.blocks[1]?.type).toBe("heading");
   });
 
+  it("puts a chip where the slash was typed, also in a table cell", () => {
+    const chip: SlashItem = { id: "chip", type: "paragraph", title: "Chip", keywords: [], create: () => ({ id: newId(), type: "paragraph", props: {}, content: [{ type: "mention", attrs: { kind: "date", id: "2026-12-29", label: "x" } }] }) };
+    const doc: Doc = { version: 1, blocks: [
+      { id: "p1", type: "paragraph", props: {}, content: [{ type: "text", text: "due /da end" }] },
+      { id: "t", type: "table", props: {}, children: [{ id: "r", type: "tableRow", props: {}, children: [{ id: "c", type: "tableCell", props: {}, content: [{ type: "text", text: "/da" }] }] }] },
+    ] };
+    const { editor, getDoc } = fakeEditor(doc);
+    selectSlashItem(chip, { editor, range: { blockId: "p1", from: 4, to: 7 }, close: () => {} }, coreRegistry);
+    expect(getDoc().blocks).toHaveLength(2);
+    expect(getDoc().blocks[0]?.content?.map((i) => i.type)).toEqual(["text", "mention", "text"]);
+    expect(editor.getState().selection).toMatchObject({ focus: { blockId: "p1", offset: 6 } });
+    expect(canInsertSlashItem(chip, editor.getState(), "c", coreRegistry)).toBe(true);
+    expect(canInsertSlashItem(HEADING_ITEM, editor.getState(), "c", coreRegistry)).toBe(false);
+    selectSlashItem(chip, { editor, range: { blockId: "c", from: 0, to: 3 }, close: () => {} }, coreRegistry);
+    expect(getDoc().blocks[1]?.children?.[0]?.children?.[0]?.content?.[0]?.type).toBe("mention");
+  });
+
   it("a void-like item (image) replaces the empty '/' line, adds a trailing paragraph and puts the caret there", () => {
     const doc: Doc = { version: 1, blocks: [{ id: "p1", type: "paragraph", props: {}, content: [{ type: "text", text: "/image" }] }] };
     const { editor, getDoc } = fakeEditor(doc);
@@ -137,14 +154,14 @@ describe("selectSlashItem keeps create() content on text blocks", () => {
     expect(editor.getState().selection).toEqual({ type: "text", anchor: { blockId: "p1", offset: 1 }, focus: { blockId: "p1", offset: 1 } });
   });
 
-  it("after other text, the text stays and the chip block goes after it with the caret after the chip", () => {
+  it("after other text, the chip goes into the same line with the caret after the space that follows it", () => {
     const doc: Doc = { version: 1, blocks: [{ id: "p1", type: "paragraph", props: {}, content: [{ type: "text", text: "due /status" }] }] };
     const { editor, getDoc } = fakeEditor(doc);
     selectSlashItem(chipItem, { editor, range: { blockId: "p1", from: 4, to: 11 }, close: () => {} }, coreRegistry);
     const out = getDoc().blocks;
-    expect(out[0]!.content).toEqual([{ type: "text", text: "due " }]);
-    expect(out[1]!.content).toEqual([{ type: "mention", attrs: { kind: "status", id: "done", label: "Done" } }]);
-    expect(editor.getState().selection).toEqual({ type: "text", anchor: { blockId: out[1]!.id, offset: 1 }, focus: { blockId: out[1]!.id, offset: 1 } });
+    expect(out).toHaveLength(1);
+    expect(out[0]!.content).toEqual([{ type: "text", text: "due " }, { type: "mention", attrs: { kind: "status", id: "done", label: "Done" } }, { type: "text", text: " " }]);
+    expect(editor.getState().selection).toEqual({ type: "text", anchor: { blockId: "p1", offset: 6 }, focus: { blockId: "p1", offset: 6 } });
   });
 
   it("an item whose create() has children keeps them (the block is inserted, not converted)", () => {

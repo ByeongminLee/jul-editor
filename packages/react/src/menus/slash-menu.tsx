@@ -38,10 +38,13 @@ export interface SlashMenuProps {
    * array to replace all entries, or a function to filter, reorder, relabel,
    * and append them while preserving their existing create callbacks. */
   items?: SlashItem[] | ((defaults: SlashItem[]) => SlashItem[]);
+  /** Opens only when "/" starts the line (default). `false` also opens it
+   * after a space or an opening bracket inside a line. */
+  startOfLine?: boolean;
   children?: (args: SlashMenuRenderArgs) => ReactNode;
 }
 
-export function SlashMenu({ className, extraItems, items: configureItems, children }: SlashMenuProps): ReactNode {
+export function SlashMenu({ className, extraItems, items: configureItems, startOfLine = true, children }: SlashMenuProps): ReactNode {
   const ctx = useEditorContext("Editor.SlashMenu");
   const registry = ctx.registry;
   const labels = useContext(LabelsContext);
@@ -68,7 +71,7 @@ export function SlashMenu({ className, extraItems, items: configureItems, childr
   );
   const onSelect = useCallback((item: SlashItem, sctx: Parameters<typeof selectSlashItem>[1]) => selectSlashItem(item, sctx, registry), [registry]);
 
-  const suggestion = useSuggestion<SlashItem>({ char: "/", startOfLine: true, allowSpaces: true, items, onSelect, allow });
+  const suggestion = useSuggestion<SlashItem>({ char: "/", startOfLine, allowSpaces: true, items, onSelect, allow });
 
   if (!suggestion.open) return null;
 
