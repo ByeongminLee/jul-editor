@@ -8,6 +8,41 @@ import { CodeWorkspaceIDEView } from "./";
 
 afterEach(cleanup);
 
+it("reorders tree entries with keyboard commands and preserves the order after remount", () => {
+  const view = workspace();
+  fireEvent.keyDown(view.getByRole("button", { name: "src/B.ts" }), { key: "ArrowUp", altKey: true });
+  expect(view.current().treeOrder).toEqual(["src/B.ts", "src/A.ts"]);
+  const props = view.current();
+  view.unmount();
+  const restored = workspace(sampleFiles, undefined, props);
+  const buttons = [...restored.container.querySelectorAll('aside button[draggable="true"]')].map((el) => el.getAttribute("aria-label"));
+  expect(buttons.indexOf("src/B.ts")).toBeLessThan(buttons.indexOf("src/A.ts"));
+});
+
+it("reorders open tabs by dragging and by keyboard without changing the active file", () => {
+  const view = workspace();
+  fireEvent.click(view.getByRole("button", { name: "src/B.ts" }));
+  fireEvent.keyDown(view.getByRole("tab", { name: "src/B.ts" }), { key: "ArrowLeft", altKey: true });
+  expect(view.getAllByRole("tab").map((el) => el.getAttribute("aria-label"))).toEqual(["src/B.ts", "src/A.ts"]);
+  expect(view.getByRole("tab", { name: "src/B.ts" }).getAttribute("aria-selected")).toBe("true");
+  const data = new Map<string, string>();
+  const transfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", types: ["application/x-jul-editor-workspace-tab"] };
+  fireEvent.dragStart(view.getByRole("tab", { name: "src/A.ts" }), { dataTransfer: transfer });
+  fireEvent.drop(view.getByRole("tab", { name: "src/B.ts" }), { dataTransfer: transfer });
+  expect(view.getAllByRole("tab").map((el) => el.getAttribute("aria-label"))).toEqual(["src/A.ts", "src/B.ts"]);
+});
+
+it("does not save a composing name until confirmation and offers a save button", () => {
+  const view = workspace();
+  fireEvent.click(view.getByRole("button", { name: "New folder" }));
+  const input = view.getByRole("textbox", { name: "New folder name" });
+  fireEvent.change(input, { target: { value: "폴더" } });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(view.current().folders).toBeUndefined();
+  fireEvent.click(view.getByRole("button", { name: "Save name" }));
+  expect(view.current().folders).toEqual(["폴더"]);
+});
+
 const sampleFiles = [
   { path: "src/A.ts", language: "ts", code: "const a = 1;" },
   { path: "src/B.ts", language: "ts", code: "const b = 2;" },
@@ -30,8 +65,7 @@ it("allows classes to override workspace defaults including the narrow layout", 
   </>);
   const root = view.getByRole("region");
   const tree = view.getByRole("complementary");
-  expect(getComputedStyle(root).minHeight).toBe("320px");
-  expect(getComputedStyle(root).fontSize).toBe("12px");
+  expect(getComputedStyle(root).fontSize).toBe("13px");
   root.className = tree.className = "custom";
   expect(getComputedStyle(root).fontSize).toBe("17px");
   expect(getComputedStyle(root).gridTemplateColumns).toBe("1fr");
@@ -68,6 +102,16 @@ it("Tab in the code textarea indents the code instead of moving focus away", () 
   expect(after.selectionStart).toBe(3);
   fireEvent.keyDown(after, { key: "Tab", shiftKey: true });
   expect((view.current().files as unknown as CodeWorkspaceFile[])[1]?.code).toBe("a  b"); // nothing at line start to remove
+});
+
+it("leaves composition confirmation and candidate navigation to the IME", () => {
+  const view = workspace();
+  const input = view.getByRole("textbox", { name: "Code" }) as HTMLTextAreaElement;
+  input.setSelectionRange(2, 2);
+  for (const key of ["Home", "End", "Tab", "Enter"]) {
+    expect(fireEvent.keyDown(input, { key, isComposing: true })).toBe(true);
+    expect(input.selectionStart).toBe(2);
+  }
 });
 
 it("Home and End move the caret to the line start and end instead of scrolling the page", () => {
@@ -160,7 +204,7 @@ it("renames files and folders, remaps tabs and pins, and drags a file into anoth
   expect(view.current().pinnedPaths).toEqual(["lib/Renamed.py"]);
 
   const data = new Map<string, string>();
-  const transfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", effectAllowed: "none" };
+  const transfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", effectAllowed: "none", types: ["application/x-jul-editor-workspace-path"] };
   fireEvent.dragStart(view.getByRole("button", { name: "lib/B.ts" }), { dataTransfer: transfer });
   fireEvent.dragOver(view.getByRole("button", { name: "docs" }), { dataTransfer: transfer });
   fireEvent.drop(view.getByRole("button", { name: "docs" }), { dataTransfer: transfer });
@@ -170,7 +214,7 @@ it("renames files and folders, remaps tabs and pins, and drags a file into anoth
 it("reinfers language when a renamed file changes extension after a folder move", () => {
   const view = workspace([{ path: "src/Button.tsx", language: "typescript", code: "export const Button = 1;" }], undefined, { folders: ["notes"] });
   const data = new Map<string, string>();
-  const transfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", effectAllowed: "none" };
+  const transfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", effectAllowed: "none", types: ["application/x-jul-editor-workspace-path"] };
   fireEvent.dragStart(view.getByRole("button", { name: "src/Button.tsx" }), { dataTransfer: transfer });
   fireEvent.drop(view.getByRole("button", { name: "notes" }), { dataTransfer: transfer });
   fireEvent.doubleClick(view.getByRole("button", { name: "notes/Button.tsx" }));

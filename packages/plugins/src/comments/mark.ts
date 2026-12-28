@@ -241,12 +241,12 @@ function uniqueSpan(store: Store, blockId: string, quote: string): ThreadRange |
  * single-block anchor only, mark the one place where `quote` occurs in that block (the text
  * was moved). Anything else, or any invalid input, gives null, and the thread stays a
  * quote-only thread. Never throws. */
-export function commentMarkOps(store: Store, registry: Registry, anchor: unknown, threadId: string): SetMarkOp[] | null {
+export function commentMarkOps(store: Store, registry: Registry, anchor: unknown, threadId: string, maxRanges = MAX_ANCHOR_RANGES): SetMarkOp[] | null {
   if (typeof threadId !== "string" || !threadId || !registry.isKnownMark(COMMENT_MARK)) return null;
   if (!anchor || typeof anchor !== "object") return null;
   const { type, quote, ranges } = anchor as Record<string, unknown>;
   if (type !== "text" || typeof quote !== "string" || !quote) return null;
-  if (!Array.isArray(ranges) || ranges.length === 0 || ranges.length > MAX_ANCHOR_RANGES) return null;
+  if (!Array.isArray(ranges) || ranges.length === 0 || ranges.length > maxRanges) return null;
   const checked = checkRanges(store, registry, ranges);
   if (!checked) return null;
   // older anchors may include a range that holds only mentions, which takes no mark

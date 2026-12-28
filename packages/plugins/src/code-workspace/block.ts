@@ -16,6 +16,7 @@ export interface CodeWorkspaceProps {
   files: CodeWorkspaceFile[];
   folders?: string[];
   pinnedPaths?: string[];
+  treeOrder?: string[];
   showTree?: boolean;
   showTabs?: boolean;
   showLineNumbers?: boolean;
@@ -70,7 +71,7 @@ function parseProps(value: unknown): Record<string, Json> | null {
     const parts = path.split("/");
     for (let count = 1; count < parts.length; count++) if (filePaths.has(parts.slice(0, count).join("/"))) return null;
   }
-  for (const key of ["folders", "pinnedPaths"] as const) {
+  for (const key of ["folders", "pinnedPaths", "treeOrder"] as const) {
     const list = props[key];
     if (list !== undefined && (!Array.isArray(list) || !list.every((path: unknown) => typeof path === "string" && validWorkspacePath(path)) || new Set(list).size !== list.length)) return null;
   }
@@ -91,6 +92,7 @@ function parseProps(value: unknown): Record<string, Json> | null {
   if (props.title !== undefined) clean.title = props.title as string;
   if (props.folders !== undefined) clean.folders = [...folders];
   if (props.pinnedPaths !== undefined) clean.pinnedPaths = [...pinnedPaths];
+  if (props.treeOrder !== undefined) clean.treeOrder = [...props.treeOrder as string[]];
   for (const key of ["showTree", "showLineNumbers", "showTabs"]) {
     if (props[key] !== undefined) clean[key] = props[key] as boolean;
   }

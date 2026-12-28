@@ -8,7 +8,7 @@ const files = [
   { path: "src/App.tsx", language: "tsx", code: "const x = '</div><script>alert(1)</script>';\n```nested```", addedLines: [1], removedLines: [2] },
   { path: "README.md", language: "markdown", code: "# Hello" },
 ];
-const doc: Doc = { version: 1, blocks: [{ id: "workspace", type: "codeWorkspace", props: { title: "Sample", files, folders: ["src/empty"], pinnedPaths: ["src/App.tsx"], showTree: false, showLineNumbers: false, showTabs: false } }] };
+const doc: Doc = { version: 1, blocks: [{ id: "workspace", type: "codeWorkspace", props: { title: "Sample", files, folders: ["src/empty"], pinnedPaths: ["src/App.tsx"], treeOrder: ["README.md", "src"], showTree: false, showLineNumbers: false, showTabs: false } }] };
 
 describe("Code Workspace block", () => {
   it("round-trips multiple files and display options through its Markdown fence", () => {

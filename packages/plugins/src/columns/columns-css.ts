@@ -1,8 +1,8 @@
 /** Optional stylesheet: lays the `columns` children container out as a flex row (stacks on narrow screens),
  * and styles the column divider. Light and dark both come from CSS variables the host may override. */
 export const COLUMNS_CSS = `
-:root{--jul-columns-line:rgba(0,0,0,.14);--jul-columns-line-hot:#2563eb;--jul-columns-focus:#2563eb}
-@media (prefers-color-scheme:dark){:root{--jul-columns-line:rgba(255,255,255,.18);--jul-columns-line-hot:#60a5fa;--jul-columns-focus:#93c5fd}}
+:root{--jul-columns-line:color-mix(in srgb,currentColor 22%,transparent);--jul-columns-line-hot:#2563eb;--jul-columns-focus:#2563eb}
+@media (prefers-color-scheme:dark){:root{--jul-columns-line-hot:#60a5fa;--jul-columns-focus:#93c5fd}}
 [data-type="columns"]>[data-jul-editor-children]{display:flex;gap:16px;align-items:flex-start}
 [data-type="columns"]>[data-jul-editor-children]>[data-type="column"]{flex:var(--jul-column-weight, 1) 1 0;min-width:0;position:relative}
 [data-type="column"]{padding:2px 4px;border-radius:4px}

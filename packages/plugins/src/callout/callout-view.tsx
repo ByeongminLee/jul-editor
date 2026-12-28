@@ -152,8 +152,8 @@ export function CalloutView({ block, readOnly, children, className, emojis = DEF
  * (`[data-type="callout"]` wrapper + the mirrored `data-callout-color`) and the read-only
  * `<aside data-jul-callout>`. */
 export const CALLOUT_CSS = `
-:root{--jul-callout-bg:#f1f1ef;--jul-callout-border:#e3e2e0;
---jul-callout-info-bg:#e7f3f8;--jul-callout-success-bg:#edf3ec;--jul-callout-warning-bg:#fbf3db;--jul-callout-danger-bg:#fdebec}
+:root{--jul-callout-bg:light-dark(#f5f4f1,#292826);--jul-callout-border:light-dark(#dddcd7,#44413c);
+--jul-callout-info-bg:light-dark(#edf4f8,#21313a);--jul-callout-success-bg:light-dark(#edf4ef,#23332a);--jul-callout-warning-bg:light-dark(#fcf3df,#383021);--jul-callout-danger-bg:light-dark(#faedef,#3a272a)}
 [data-jul-editor-block][data-type="callout"],aside[data-jul-callout]{position:relative;display:block;padding:12px 16px 12px 44px;border-radius:6px;
 background:var(--jul-callout-bg);border:1px solid var(--jul-callout-border)}
 [data-type="callout"][data-callout-color="info"],aside[data-jul-callout][data-color="info"]{background:var(--jul-callout-info-bg)}
@@ -164,11 +164,14 @@ background:var(--jul-callout-bg);border:1px solid var(--jul-callout-border)}
 aside[data-jul-callout]>[data-callout-icon]{position:absolute;left:12px;top:12px}
 [data-callout-icon-button],:where([data-jul-callout-chrome])>[data-callout-icon]{display:inline-block;padding:0;border:0;background:transparent;font-size:1.2em;line-height:1}
 [data-callout-icon-button]{cursor:pointer}
-[data-callout-picker]{position:absolute;z-index:10;margin-top:4px;padding:8px;border:1px solid var(--jul-callout-border);border-radius:8px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+[data-callout-picker]{position:absolute;z-index:10;margin-top:4px;padding:8px;border:1px solid var(--jul-callout-border);border-radius:8px;background:var(--jul-callout-picker-bg,Canvas);color:CanvasText;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 [data-callout-emojis]{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+[data-callout-emojis]>button{border:0;border-radius:5px;background:transparent;font:inherit;cursor:pointer;padding:3px}
+[data-callout-emojis]>button:hover{background:var(--jul-callout-bg)}
+[data-callout-colors]>[aria-checked="true"]{outline:2px solid currentColor;outline-offset:1px}
 [data-callout-colors]{display:flex;gap:6px;margin-top:8px}
-[data-swatch]{width:16px;height:16px;border-radius:50%;border:1px solid var(--jul-callout-border);cursor:pointer}
-[data-swatch="default"]{background:var(--jul-callout-bg)}[data-swatch="info"]{background:var(--jul-callout-info-bg)}
-[data-swatch="success"]{background:var(--jul-callout-success-bg)}[data-swatch="warning"]{background:var(--jul-callout-warning-bg)}
-[data-swatch="danger"]{background:var(--jul-callout-danger-bg)}
+[data-callout-colors]>[data-swatch]{width:16px;height:16px;border-radius:50%;border:1px solid var(--jul-callout-border);cursor:pointer}
+[data-callout-colors]>[data-swatch="default"]{background:var(--jul-callout-bg)}[data-callout-colors]>[data-swatch="info"]{background:var(--jul-callout-info-bg)}
+[data-callout-colors]>[data-swatch="success"]{background:var(--jul-callout-success-bg)}[data-callout-colors]>[data-swatch="warning"]{background:var(--jul-callout-warning-bg)}
+[data-callout-colors]>[data-swatch="danger"]{background:var(--jul-callout-danger-bg)}
 `;

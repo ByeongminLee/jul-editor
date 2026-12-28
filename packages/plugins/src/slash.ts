@@ -14,7 +14,7 @@ import { tocSlashItem } from "./toc/block.js";
 import { columnsSlashItems } from "./columns/block.js";
 
 export interface SlashItem {
-  /** Stable key a host uses to override this item's title or keywords (see `localizeSlashItems`). */
+  /** Distinguishes items that insert the same block type. Stable key a host uses to override this item's title or keywords (see `localizeSlashItems`). */
   id: string;
   /** The block type this item inserts -- must match a key of `pluginRenderers`. */
   type: string;

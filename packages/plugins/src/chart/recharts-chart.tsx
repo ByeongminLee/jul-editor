@@ -29,9 +29,10 @@ export function ChartTooltipContent({ active, label, payload, valueLabel, classN
   const category = payload[0]?.payload?.x ?? label;
   return <div data-chart-tooltip="" className={className} style={className ? undefined : {
     minWidth: 132, padding: "10px 12px", borderRadius: 9,
-    background: "var(--chart-tooltip-bg, #191817)",
-    border: "1px solid var(--chart-tooltip-border, #49443e)",
-    boxShadow: "0 12px 32px #0005",
+    background: "var(--chart-tooltip-bg, Canvas)",
+    border: "1px solid var(--chart-tooltip-border, light-dark(#dedbd7, #49443e))",
+    color: "var(--chart-tooltip-fg, CanvasText)",
+    boxShadow: "0 6px 18px #0002",
   }}>
     {category !== undefined && category !== "" && <div data-chart-category="" style={{ marginBottom: 6 }}>{String(category)}</div>}
     {payload.map((entry, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: i ? 4 : 0 }}>
@@ -81,7 +82,7 @@ export default function RechartsChart({ kind, table, x, y, colorBy, palette, cla
 
   if (kind === "pie") return <ResponsiveContainer width="100%" height={280}>
     <PieChart accessibilityLayer>
-      <Pie data={categoryData} dataKey="y" nameKey="x" innerRadius="48%" outerRadius="74%" paddingAngle={3} stroke="var(--chart-surface, #181715)" strokeWidth={2} isAnimationActive={false}>
+      <Pie data={categoryData} dataKey="y" nameKey="x" innerRadius="48%" outerRadius="74%" paddingAngle={3} stroke="var(--chart-surface, Canvas)" strokeWidth={2} isAnimationActive={false}>
         {data.map((_, i) => <Cell key={i} fill={color(i)} />)}
       </Pie>
       {tooltip}
@@ -115,8 +116,8 @@ export default function RechartsChart({ kind, table, x, y, colorBy, palette, cla
       <YAxis axisLine={false} tickLine={false} tickMargin={8} width={36} />
       {tooltip}
       {legend}
-      {kind === "line" && series.map((name, i) => <Line key={name} type="monotone" dataKey={`s${i}`} name={name} stroke={color(i)} strokeWidth={2.5} dot={{ r: 2.5, fill: color(i), strokeWidth: 0 }} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface, #181715)" }} isAnimationActive={false} />)}
-      {kind === "area" && series.map((name, i) => <Area key={name} type="monotone" dataKey={`s${i}`} name={name} fill={color(i)} fillOpacity={0.2} stroke={color(i)} strokeWidth={2.5} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface, #181715)" }} isAnimationActive={false} />)}
+      {kind === "line" && series.map((name, i) => <Line key={name} type="monotone" dataKey={`s${i}`} name={name} stroke={color(i)} strokeWidth={2.5} dot={{ r: 2.5, fill: color(i), strokeWidth: 0 }} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface, Canvas)" }} isAnimationActive={false} />)}
+      {kind === "area" && series.map((name, i) => <Area key={name} type="monotone" dataKey={`s${i}`} name={name} fill={color(i)} fillOpacity={0.2} stroke={color(i)} strokeWidth={2.5} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface, Canvas)" }} isAnimationActive={false} />)}
       {kind === "bar" && series.map((name, i) => <Bar key={name} dataKey={`s${i}`} name={name} fill={color(i)} maxBarSize={44} radius={[5, 5, 0, 0]} isAnimationActive={false}>
         {byCategory && data.map((_, r) => <Cell key={r} fill={color(r)} />)}
       </Bar>)}

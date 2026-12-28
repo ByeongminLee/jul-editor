@@ -9,7 +9,7 @@
 import { newId } from "@jul-editor/core";
 import type { Editor, Registry, Selection } from "@jul-editor/core";
 import type { CommentAdapter } from "./adapter.js";
-import { commentMarkOps, docOrder, findCommentRanges, commentAnchorOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
+import { MAX_ANCHOR_RANGES, commentMarkOps, docOrder, findCommentRanges, commentAnchorOfSelection, removeCommentMark, threadIdsAtPoint } from "./mark.js";
 import type { CommentAnchor, CommentAuthor, CommentThread, ThreadRange } from "./types.js";
 
 export type CommentFilter = "all" | "open" | "resolved";
@@ -204,6 +204,7 @@ export function createCommentsController(options: CommentsControllerOptions): Co
     if (!sel || sel.type !== "text") return false;
     const anchor = commentAnchorOfSelection(editor.getState().store, registry, sel);
     if (anchor?.type !== "text") return false;
+    if (serverMarks && (anchor.ranges?.length ?? 0) > MAX_ANCHOR_RANGES) return false; // the server would refuse to mark it
     set({ draft: { type: "text", selection: sel, quote: anchor.quote }, error: false });
     return true;
   }
@@ -212,7 +213,7 @@ export function createCommentsController(options: CommentsControllerOptions): Co
    * request was in flight (a collaborator typed), so this uses the same rule the server does
    * (commentMarkOps) instead of the selection captured before the await. */
   function markClient(threadId: string, anchor: CommentAnchor): void {
-    const ops = commentMarkOps(editor.getState().store, editor.getRegistry(), anchor, threadId);
+    const ops = commentMarkOps(editor.getState().store, editor.getRegistry(), anchor, threadId, Infinity);
     if (!ops) return;
     editor.update((tx) => {
       for (const op of ops) tx.setMark(op.id, op.from, op.to, op.mark, op.add);

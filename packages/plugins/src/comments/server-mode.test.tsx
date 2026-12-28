@@ -258,3 +258,22 @@ describe("client mode with a collaborator typing in the same sentence", () => {
     pb.client.destroy();
   });
 });
+
+describe("a selection over very many blocks", () => {
+  const long: Doc = { version: 1, blocks: Array.from({ length: 51 }, (_, i) => ({ id: `b${i}`, type: "paragraph", props: {}, content: [{ type: "text", text: `line ${i}` }] })) };
+  const all = { type: "text" as const, anchor: { blockId: "b0", offset: 0 }, focus: { blockId: "b50", offset: 7 } };
+
+  it("is marked in every block in client mode, and starts no draft the server would refuse", async () => {
+    mount(long);
+    const c = createCommentsController({ editor, adapter: createMemoryCommentAdapter(), author: me, registry });
+    editor.update((tx) => tx.setSelection(all));
+    expect(c.beginDraft()).toBe(true);
+    const thread = await c.submitDraft("long");
+    expect(findCommentRanges(editor.getState().store).get(thread!.id)).toHaveLength(51);
+    c.destroy();
+    const server = createCommentsController({ editor, adapter: createMemoryCommentAdapter(), author: me, registry, markMode: "server" });
+    editor.update((tx) => tx.setSelection(all));
+    expect(server.beginDraft()).toBe(false);
+    server.destroy();
+  });
+});

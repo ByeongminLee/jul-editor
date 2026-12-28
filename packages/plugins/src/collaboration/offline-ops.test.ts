@@ -206,3 +206,18 @@ describe("lost acknowledgement (server authority)", () => {
     expect(serverText(hub)).toBe("hello!");
   });
 });
+
+it("takes back a leader's own edit that is over the limit, and hands it to the host", async () => {
+  const hub = createMemoryHub();
+  const [leader, follower] = await room(hub, ["a", "b"]);
+  await hub.idle();
+  type(leader!.editor, "a", 0, "x".repeat(200_001));
+  await hub.idle();
+  expect(leader!.handed).toHaveLength(1);
+  expect(leader!.handed[0]![1]).toMatchObject({ reason: "resync", unsent: 1, certain: true });
+  expect(docJson(leader!.editor)).toBe(docJson(follower!.editor));
+  type(leader!.editor, "a", 0, "ok ");
+  await hub.idle();
+  expect(text(follower!.editor, "a")).toBe("ok hello");
+  expect(docJson(leader!.editor)).toBe(docJson(follower!.editor));
+});

@@ -94,3 +94,16 @@ it("shows no edit controls until selected and keeps +/- exclusive", () => {
   fireEvent.change(getByLabelText("Deleted lines"), { target: { value: "1, 2" } });
   expect(updateProps).toHaveBeenLastCalledWith({ files: [{ path: "A", language: "ts", code: "a\nb", addedLines: [], removedLines: [1, 2] }] });
 });
+
+it("keeps the tree order in step when a file is renamed then deleted", () => {
+  const patches = vi.fn();
+  function Harness() {
+    const [props, setProps] = useState({ files, treeOrder: ["A", "src", "C", "B"] });
+    return <CodeWorkspaceView selected block={{ id: "w", type: "codeWorkspace", props }} updateProps={(patch) => { patches(patch); setProps((current) => ({ ...current, ...patch } as typeof current)); }} />;
+  }
+  const { getByLabelText, getByRole } = render(<Harness />);
+  fireEvent.blur(getByLabelText("File path"), { target: { value: "Z" } });
+  expect(patches.mock.lastCall![0].treeOrder).toEqual(["Z", "src", "C", "B"]);
+  fireEvent.click(getByRole("button", { name: "Remove file" }));
+  expect(patches.mock.lastCall![0].treeOrder).toEqual(["src", "C", "B"]);
+});

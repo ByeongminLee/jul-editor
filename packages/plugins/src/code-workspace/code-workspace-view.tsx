@@ -5,7 +5,8 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { HighlightRange, Json } from "@jul-editor/core";
 import { createLowlightHighlighter } from "../code/highlighter.js";
 import { usePluginControls, type PluginViewProps } from "../view-props.js";
-import { moveWorkspaceEntry } from "./workspace-paths.js";
+import { BASIC_CSS } from "./basic-styles.js";
+import { moveWorkspaceEntry, remapWorkspacePath } from "./workspace-paths.js";
 import { lineChange, readCodeWorkspaceFiles, setMarkedLines, type CodeWorkspaceFile } from "./block.js";
 
 const highlighter = /* @__PURE__ */ createLowlightHighlighter();
@@ -75,7 +76,7 @@ function highlightedLine(line: string, start: number, ranges: HighlightRange[]):
   });
 }
 
-/** Headless renderer: hosts style the tree, tabs, gutter and token attributes. */
+/** Host classes override the default workspace skin. */
 export interface CodeWorkspaceViewClassNames {
   container?: string;
   title?: string;
@@ -127,7 +128,11 @@ export function CodeWorkspaceView({ block, editor, selected, updateProps, readOn
   function saveFiles(next: CodeWorkspaceFile[], rename?: { from: string; to: string }): void {
     const pins = Array.isArray(block.props.pinnedPaths) ? block.props.pinnedPaths : [];
     const pinnedPaths = pins.map((path) => path === rename?.from ? rename.to : path).filter((path) => next.some((file) => file.path === path));
-    if (!readOnly) updateProps?.({ files: next as unknown as Json, ...(block.props.pinnedPaths !== undefined ? { pinnedPaths } : {}) });
+    // The order also lists folders, so only paths of files that are gone are dropped.
+    const removed = new Set(rename ? [] : files.map((file) => file.path).filter((path) => !next.some((file) => file.path === path)));
+    const order = Array.isArray(block.props.treeOrder) ? block.props.treeOrder.filter((path): path is string => typeof path === "string" && !removed.has(path)) : [];
+    const treeOrder = [...new Set(rename ? order.map((path) => remapWorkspacePath(path, rename.from, rename.to)) : order)];
+    if (!readOnly) updateProps?.({ files: next as unknown as Json, ...(block.props.pinnedPaths !== undefined ? { pinnedPaths } : {}), ...(block.props.treeOrder !== undefined ? { treeOrder } : {}) });
   }
 
   function updateFile(patch: Partial<CodeWorkspaceFile>): void {
@@ -199,6 +204,7 @@ export function CodeWorkspaceView({ block, editor, selected, updateProps, readOn
   let lineStart = 0;
 
   return <section className={classes.container} data-jul-editor-plugin="code-workspace" aria-label={title || ui.workspace} onKeyDown={controls.onKeyDown} onPointerDown={controls.onPointerDown}>
+    <style>{BASIC_CSS}</style>
     {title && <header className={classes.title} data-jul-editor-code-title>{title}</header>}
     {showTabs && tabs.length > 0 && <div className={classes.tabs} role="tablist" aria-label={ui.openFiles} data-jul-editor-code-tabs>
       {tabs.map((path, index) => <button className={classes.tab} key={path} id={`${panelId}-tab-${index}`} type="button" role="tab" aria-selected={path === activeTab} aria-controls={`${panelId}-panel`} tabIndex={path === activeTab ? 0 : -1} onClick={() => setActivePath(path)} onKeyDown={(event) => onTabKeyDown(event, path)}>{path.split("/").filter(Boolean).at(-1) ?? path}</button>)}

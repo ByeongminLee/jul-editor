@@ -36,6 +36,7 @@ describe("empty bookmark / iframe blocks ask for a url", () => {
 
 it("the iframe slash item does not reuse core's 'Embed' title", () => {
   expect(embedSlashItem.title).not.toBe("Embed");
+  expect(new Set(linkSlashItems.map((item) => item.id ?? item.type)).size).toBe(linkSlashItems.length);
   expect(new Set(linkSlashItems.map((i) => i.title)).size).toBe(linkSlashItems.length);
 });
 

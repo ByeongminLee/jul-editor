@@ -117,19 +117,19 @@ export function TocSidebar(props: TocSidebarProps): ReactNode {
 /** Optional stylesheet for TocSidebar and the in-document TOC block. */
 export const TOC_CSS = `
 [data-jul-toc-sidebar]{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:20;max-height:70vh;overflow:hidden;padding:8px 6px;border-radius:10px;transition:background .15s,box-shadow .15s}
-[data-jul-toc-sidebar][data-expanded="true"]{background:#fff;box-shadow:0 4px 20px rgba(0,0,0,.14);overflow:auto;padding:8px 10px}
+[data-jul-toc-sidebar][data-expanded="true"]{background:var(--jul-toc-surface,Canvas);color:var(--jul-toc-text,CanvasText);box-shadow:0 4px 20px rgba(0,0,0,.14);overflow:auto;padding:8px 10px}
 [data-jul-toc-sidebar] ul{list-style:none;margin:0;padding:0}
 [data-jul-toc-sidebar] button{display:flex;align-items:center;justify-content:flex-end;gap:10px;width:100%;border:0;background:transparent;cursor:pointer;padding:3px 0;color:inherit;font:inherit}
-[data-toc-line]{display:block;height:2px;border-radius:2px;background:rgba(0,0,0,.25);width:22px;flex:none}
+[data-toc-line]{display:block;height:2px;border-radius:2px;background:color-mix(in srgb,currentColor 35%,transparent);width:22px;flex:none}
 [data-jul-toc-sidebar] li[data-depth="1"] [data-toc-line]{width:16px}
 [data-jul-toc-sidebar] li[data-depth="2"] [data-toc-line]{width:10px}
-[data-jul-toc-sidebar] li[data-active="true"] [data-toc-line]{background:rgba(0,0,0,.8)}
+[data-jul-toc-sidebar] li[data-active="true"] [data-toc-line]{background:var(--jul-toc-accent,light-dark(#ad4b17,#efa475))}
 [data-jul-toc-sidebar] [data-toc-title]{display:none;font-size:13px;white-space:nowrap;order:-1;opacity:.7}
 ${[1,2,3,4,5].map((d)=>`[data-jul-toc-sidebar] li[data-depth="${d}"] [data-toc-title]{padding-left:${d*12}px}`).join("\n")}
 [data-jul-toc-sidebar][data-expanded="true"] [data-toc-title]{display:block}
 [data-jul-toc-sidebar] li[data-active="true"] [data-toc-title]{opacity:1;font-weight:600}
 [data-jul-toc] ul{list-style:none;margin:0;padding:0}
 ${[1,2,3,4,5].map((d)=>`[data-jul-toc] li[data-depth="${d}"]{padding-left:${d*20}px}`).join("\n")}
-[data-jul-toc] a{color:inherit;text-decoration:underline;text-decoration-color:rgba(0,0,0,.25)}
-[data-jul-toc-empty]{opacity:.5;margin:0}
+[data-jul-toc] a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+[data-toc-empty]{opacity:.7;margin:0}
 `;
