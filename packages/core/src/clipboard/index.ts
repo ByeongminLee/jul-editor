@@ -25,7 +25,8 @@ import { normalizeDoc } from "../model/canonical.js";
 import { newId } from "../model/id.js";
 import { CURRENT_VERSION, fromJSON, toJSON } from "../model/migrate.js";
 import type { Registry } from "../model/schema.js";
-import type { Block, Doc } from "../model/types.js";
+import type { Block, Doc, Inline, MentionInline } from "../model/types.js";
+import { mentionResolvedLabel } from "../view/mention-display.js";
 
 export type { PendingUpload } from "../serde/types.js";
 
@@ -43,8 +44,22 @@ function chipsAsLabels(markdown: string): string {
   return markdown.replace(INTERNAL_LINK, (_, label: string) => label.replace(/\\(.)/g, "$1"));
 }
 
-export function encodeClipboard(fragment: Doc, opts: { registry?: Registry } = {}): ClipboardEncodeResult {
+// Copy carries what the reader sees: a host-resolved mention's current label, or the neutral
+// text when the reader has no access, so a private title never leaves the editor through copy.
+function withResolvedMentionLabels(doc: Doc): Doc {
+  const inl = (i: Inline): Inline =>
+    i.type === "mention" ? { ...i, attrs: { ...(i as MentionInline).attrs, label: mentionResolvedLabel((i as MentionInline).attrs.kind, (i as MentionInline).attrs.id, (i as MentionInline).attrs.label) } } : i;
+  const block = (b: Block): Block => ({
+    ...b,
+    ...(b.content ? { content: b.content.map(inl) } : {}),
+    ...(b.children ? { children: b.children.map(block) } : {}),
+  });
+  return { ...doc, blocks: doc.blocks.map(block) };
+}
+
+export function encodeClipboard(input: Doc, opts: { registry?: Registry } = {}): ClipboardEncodeResult {
   const registry = opts.registry ?? coreRegistry;
+  const fragment = withResolvedMentionLabels(input);
   return {
     "text/plain": chipsAsLabels(toMarkdown(fragment, { registry }).markdown),
     "text/html": toHTML(fragment, { registry }),

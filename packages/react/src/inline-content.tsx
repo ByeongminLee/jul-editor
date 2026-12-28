@@ -5,6 +5,17 @@
 import type { Inline, Mark, MentionInline, Registry } from "@jul-editor/core";
 import { isText, normalizeInline } from "@jul-editor/core";
 import { createElement, Fragment, type ReactNode } from "react";
+import { useMentionText } from "./menus/mention-chip.js";
+
+/** A static mention: the host-resolved text (never a title the reader may not see). */
+function MentionRun({ kind, id, label }: { kind: string; id: string; label: string }): ReactNode {
+  const { text, status } = useMentionText(kind, id, label);
+  return (
+    <span data-mention="" data-mention-kind={kind} data-mention-id={id} data-state={status} aria-label={text}>
+      {text}
+    </span>
+  );
+}
 
 const MARK_TAG: Record<string, string> = {
   bold: "strong", italic: "em", strike: "s", code: "code", link: "a",
@@ -96,11 +107,7 @@ function renderMarkedText(text: string, marks: Mark[], keyPrefix: string): React
 function renderRun(r: Run, key: string): ReactNode {
   let inner: ReactNode;
   if (r.mention) {
-    inner = (
-      <span data-mention="" data-mention-kind={r.mention.attrs.kind} data-mention-id={r.mention.attrs.id}>
-        {r.mention.attrs.kind === "tag" ? `#${r.mention.attrs.label}` : r.mention.attrs.label}
-      </span>
-    );
+    inner = <MentionRun kind={r.mention.attrs.kind} id={r.mention.attrs.id} label={r.mention.attrs.label} />;
   } else if (r.generic) {
     inner = <span data-inline={r.generic.type} />;
   } else {

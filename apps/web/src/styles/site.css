@@ -283,7 +283,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .editor-content [data-jul-editor-selected] { outline: 2px solid #a4b1e9; border-radius: 5px; }
 .editor-content a { color: #4558bb; text-decoration: underline; text-underline-offset: 2px; }
 .editor-content code { padding: 1px 4px; border-radius: 4px; background: #eef1f6; font: .9em ui-monospace, monospace; }
-.editor-content [data-mention] { padding: 1px 3px; border-radius: 3px; background: #eaf0fa; color: #3e59a7; }
+.editor-content [data-mention] { padding: 1px 3px; border-radius: 3px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); }
+/* A chip whose target is pending, private or deleted: neutral text, no title. */
+.editor-content [data-mention][data-state=pending], .editor-content [data-mention][data-state=noAccess], .editor-content [data-mention][data-state=deleted] { color: var(--muted); font-style: italic; }
 .editor-content [data-jul-editor-color=blue] { color: #355db8; }
 .editor-content [data-jul-editor-highlight=yellow] { background: #fff0b4; }
 .editor-content [data-jul-editor-plugin=chart], .editor-content [data-jul-editor-plugin=diagram], .editor-content [data-jul-editor-plugin=dataTable] { margin: 17px 0; padding: 17px; border: 1px solid #dfe7ed; border-radius: 9px; background: #fbfcff; overflow-x: auto; }

@@ -265,4 +265,28 @@ describe("MentionChip", () => {
     });
     expect(screen.getByText("Deleted")).toBeDefined();
   });
+
+  it("while pending shows a neutral placeholder, never the stored title; the accessible name equals the visible text", async () => {
+    vi.useFakeTimers();
+    render(
+      <LabelsContext.Provider value={EN_LABELS}>
+        <MentionChip kinds={[kind(() => new Promise<never>(() => {}))]} kind="page" id="pending-1" label="Secret title" />
+      </LabelsContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByText("Secret title")).toBeNull();
+    const chip = screen.getByLabelText("…");
+    expect(chip.textContent).toBe("…");
+  });
+
+  it("a kind without renderChip keeps showing its stored label", () => {
+    render(
+      <LabelsContext.Provider value={EN_LABELS}>
+        <MentionChip kinds={[{ id: "date", label: "Date", search: async () => [] }]} kind="date" id="2026-12-24" label="2026-12-24" />
+      </LabelsContext.Provider>,
+    );
+    expect(screen.getByText("2026-12-24")).toBeDefined();
+  });
 });

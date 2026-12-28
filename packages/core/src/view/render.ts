@@ -14,7 +14,7 @@ import { ensureDecoration, teardownDecoration } from "./decorations.js";
 import { BLOCK_ATTR, BLOCK_BG_ATTR, BLOCK_COLOR_ATTR, CHILDREN_ATTR, COLSPAN_ATTR, CONTENT_ATTR, DEPTH_ATTR, EMPTY_ATTR, FOCUSED_ATTR, ID_ATTR, INDEX_ATTR, LEVEL_ATTR, PLACEHOLDER_TEXT_ATTR, RESERVED_WRAPPER_ATTRS, ROWSPAN_ATTR, TEXT_ALIGN_ATTR, TYPE_ATTR, VOID_ATTR, WIDGET_ATTR } from "./dom.js";
 import { applyDecorations } from "./inline-decorations.js";
 import type { DecorationSet } from "./inline-decorations.js";
-import { buildContentDOM, displayMention, plainTextOf, runKey } from "./inline-dom.js";
+import { buildContentDOM, plainTextOf, renderMentionNode, runKey } from "./inline-dom.js";
 
 export type RenderVoidFn = (block: Block, container: HTMLElement) => (() => void) | void;
 
@@ -182,10 +182,7 @@ function reconcileRunGroups(els: BlockEls, oldInlines: NonNullable<Block["conten
       // Atomic (mention/generic) runs are always size-1 groups on both sides.
       if (ng.end - ng.start !== 1 || og.end - og.start !== 1) return false;
       const inl = inlines[ng.start]!;
-      if (inl.type === "mention" && node instanceof HTMLElement) {
-        const label = displayMention(inl as MentionInline);
-        if (node.textContent !== label) node.textContent = label;
-      }
+      if (inl.type === "mention" && node instanceof HTMLElement) renderMentionNode(node, inl as MentionInline);
     }
     for (let n = ng.start; n < ng.end; n++) newRunNodes[n] = node;
   }
@@ -269,8 +266,7 @@ function patchContent(els: BlockEls, inlines: NonNullable<Block["content"]>, ski
       if (isText(inl) && node.nodeType === Node.TEXT_NODE) {
         if ((node as Text).data !== inl.text) (node as Text).data = inl.text;
       } else if (inl.type === "mention" && node instanceof HTMLElement) {
-        const label = displayMention(inl as MentionInline);
-        if (node.textContent !== label) node.textContent = label;
+        renderMentionNode(node, inl as MentionInline);
       }
     }
     els.lastContent = inlines;

@@ -13,6 +13,7 @@ import { LabelsContext, useEditorContext } from "../context.js";
 import { useSuggestion } from "./use-suggestion.js";
 import type { UseSuggestionResult } from "./use-suggestion.js";
 import type { MentionItem, MentionKindSpec, SuggestionMenuClassNames } from "./types.js";
+import { registerMentionKinds } from "./mention-chip.js";
 import { selectMentionItem } from "./mention-select.js";
 import { createKindSearch } from "./mention-kinds.js";
 import type { KindSearch } from "./mention-kinds.js";
@@ -55,6 +56,12 @@ export function MentionMenu({ onSearch, kinds, char = "@", className, children }
   kindsRef.current = kinds ?? [];
   const kindsKey = (kinds ?? []).map((k) => k.id).join("|");
   const kindMode = kinds !== undefined;
+  // Registered during render (idempotent per kinds list) so the first editor paint already uses the host's chips.
+  const registeredKinds = useRef<MentionKindSpec[] | undefined>(undefined);
+  if (kinds && registeredKinds.current !== kinds) {
+    registeredKinds.current = kinds;
+    registerMentionKinds(kinds);
+  }
 
   const legacyItems = useCallback((query: string) => onSearch?.(query, kind) ?? Promise.resolve([]), [onSearch, kind]);
   // Identity is a fetch trigger: a filter change or a new kind list refetches.

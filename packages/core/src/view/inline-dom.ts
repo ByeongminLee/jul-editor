@@ -16,9 +16,11 @@ import {
   MENTION_ATTR,
   MENTION_ID_ATTR,
   MENTION_KIND_ATTR,
+  MENTION_SHOWN_ATTR,
   PLACEHOLDER_ATTR,
   WIDGET_ATTR,
 } from "./dom.js";
+import { mentionDisplayStatus, mentionShownText } from "./mention-display.js";
 
 /** Identity key for "is this run the same shape as before" (render.ts's
  * update-nodeValue fast path): same marks/mention-identity, text length may differ. */
@@ -34,8 +36,31 @@ export function runKey(inl: Inline): string {
 /** Prefix of the DOM attributes carrying a generic (span-rendered) mark's string attrs. */
 export const MARK_ATTR_PREFIX = "data-mark-";
 
+/** The text a mention shows: its stored label, or the host-resolved state (see mention-display.ts). */
 export function displayMention(inl: MentionInline): string {
-  return inl.attrs.kind === "tag" ? `#${inl.attrs.label}` : inl.attrs.label;
+  return mentionShownText(inl.attrs.kind, inl.attrs.id, inl.attrs.label);
+}
+
+/** Writes a mention span's identity and shown text. Only a text node's data
+ * changes when it can (no childList record), and the shown text is recorded
+ * so the DOM reader treats it as display, never as typed input. */
+export function renderMentionNode(el: HTMLElement, inl: MentionInline): void {
+  el.setAttribute(MENTION_KIND_ATTR, inl.attrs.kind);
+  el.setAttribute(MENTION_ID_ATTR, inl.attrs.id);
+  el.setAttribute(LABEL_ATTR, inl.attrs.label);
+  setMentionText(el, displayMention(inl));
+}
+
+export function setMentionText(el: HTMLElement, text: string): void {
+  el.setAttribute(MENTION_SHOWN_ATTR, text);
+  el.setAttribute("aria-label", text); // the accessible name is the visible text
+  el.setAttribute("data-state", mentionDisplayStatus(el.getAttribute(MENTION_KIND_ATTR) ?? "", el.getAttribute(MENTION_ID_ATTR) ?? ""));
+  const first = el.firstChild;
+  if (el.childNodes.length === 1 && first && first.nodeType === Node.TEXT_NODE) {
+    if ((first as Text).data !== text) (first as Text).data = text;
+  } else if (el.textContent !== text) {
+    el.textContent = text;
+  }
 }
 
 export function plainTextOf(inlines: Inline[]): string {
@@ -98,8 +123,7 @@ function mentionNodeFor(inl: MentionInline, runNodes: (Text | HTMLElement)[]): H
   span.setAttribute(MENTION_ATTR, "");
   span.setAttribute(MENTION_KIND_ATTR, inl.attrs.kind);
   span.setAttribute(MENTION_ID_ATTR, inl.attrs.id);
-  span.setAttribute(LABEL_ATTR, inl.attrs.label);
-  span.textContent = displayMention(inl);
+  renderMentionNode(span, inl);
   runNodes.push(span);
   return span;
 }
@@ -146,7 +170,8 @@ function readMentionSpan(el: HTMLElement, prior: MentionInline | undefined): Inl
   const label = el.getAttribute(LABEL_ATTR) ?? prior?.attrs.label ?? "";
   const actual = el.textContent ?? "";
   const mention: MentionInline = { type: "mention", attrs: { kind, id, label } };
-  const displayed = displayMention(mention);
+  // The text the span was last given (a host-resolved display), not the live resolver state.
+  const displayed = el.getAttribute(MENTION_SHOWN_ATTR) ?? displayMention(mention);
   if (actual === displayed) return [mention];
   let p = 0;
   while (p < displayed.length && p < actual.length && displayed[p] === actual[p]) p++;

@@ -33,6 +33,8 @@ export const MENTION_ID_ATTR = "data-mention-id";
 /** The mention's model label, so the DOM reader can diff "what changed"
  * against it without needing the model on hand. */
 export const LABEL_ATTR = "data-jul-editor-label";
+/** The text a mention currently shows (host-resolved; may differ from its stored label). */
+export const MENTION_SHOWN_ATTR = "data-mention-shown";
 /** Marks a `<br>` that exists only for empty-block / trailing-newline
  * rendering. DOM readers must ignore it, not treat it as content. */
 export const PLACEHOLDER_ATTR = "data-jul-editor-placeholder";
