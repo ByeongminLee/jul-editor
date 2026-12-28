@@ -93,6 +93,9 @@ describe("Editor.View", () => {
     expect(container.querySelector("[data-id='table'] > table[data-jul-editor-children] thead tr[data-id='header'] th[data-id='head-cell']")?.textContent).toBe("Name");
     expect(container.querySelector("[data-id='table'] tbody tr[data-id='body'] td[data-id='body-cell'][colspan='2']")?.textContent).toBe("Ada");
     expect(container.querySelector("[data-id='body-cell']")?.getAttribute("data-jul-editor-colspan")).toBe("2");
+    // the header row is marked for the sticky rules, and its cells are column headers
+    expect(container.querySelector("[data-id='header'][data-jul-editor-header-row]")).not.toBeNull();
+    expect(container.querySelector("[data-id='head-cell']")?.getAttribute("scope")).toBe("col");
   });
 
   it("sanitizes image, embed, attachment and marked-link URLs", () => {

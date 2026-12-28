@@ -138,6 +138,22 @@ export interface Labels {
   tableMoveColumnLeft: string;
   tableMoveColumnRight: string;
   tableHeaderRow: string;
+  tableRowNumbers: string;
+  tableResizeColumn: string;
+  tableResetColumnWidths: string;
+  tableStickyHeader: string;
+  tableStickyFirstColumn: string;
+  tableCellBackground: string;
+  tableCellBackgroundNone: string;
+  tableColorGray: string;
+  tableColorBrown: string;
+  tableColorOrange: string;
+  tableColorYellow: string;
+  tableColorGreen: string;
+  tableColorBlue: string;
+  tableColorPurple: string;
+  tableColorPink: string;
+  tableColorRed: string;
 }
 
 export type Locale = "en" | "ko";
@@ -257,6 +273,22 @@ export const EN_LABELS: Labels = {
   tableMoveColumnLeft: "Move column left",
   tableMoveColumnRight: "Move column right",
   tableHeaderRow: "Header row",
+  tableRowNumbers: "Row numbers",
+  tableResizeColumn: "Resize column",
+  tableResetColumnWidths: "Reset column widths",
+  tableStickyHeader: "Sticky header row",
+  tableStickyFirstColumn: "Sticky first column",
+  tableCellBackground: "Cell background",
+  tableCellBackgroundNone: "No background",
+  tableColorGray: "Gray",
+  tableColorBrown: "Brown",
+  tableColorOrange: "Orange",
+  tableColorYellow: "Yellow",
+  tableColorGreen: "Green",
+  tableColorBlue: "Blue",
+  tableColorPurple: "Purple",
+  tableColorPink: "Pink",
+  tableColorRed: "Red",
 };
 
 export const KO_LABELS: Labels = {
@@ -374,6 +406,22 @@ export const KO_LABELS: Labels = {
   tableMoveColumnLeft: "열 왼쪽으로 이동",
   tableMoveColumnRight: "열 오른쪽으로 이동",
   tableHeaderRow: "머리글 행",
+  tableRowNumbers: "행 번호",
+  tableResizeColumn: "열 너비 조절",
+  tableResetColumnWidths: "열 너비 초기화",
+  tableStickyHeader: "머리글 행 고정",
+  tableStickyFirstColumn: "첫 열 고정",
+  tableCellBackground: "셀 배경",
+  tableCellBackgroundNone: "배경 없음",
+  tableColorGray: "회색",
+  tableColorBrown: "갈색",
+  tableColorOrange: "주황",
+  tableColorYellow: "노랑",
+  tableColorGreen: "초록",
+  tableColorBlue: "파랑",
+  tableColorPurple: "보라",
+  tableColorPink: "분홍",
+  tableColorRed: "빨강",
 };
 
 const PRESETS: Record<Locale, Labels> = { en: EN_LABELS, ko: KO_LABELS };

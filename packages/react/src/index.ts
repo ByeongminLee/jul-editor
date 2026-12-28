@@ -77,10 +77,18 @@ export {
   MoveRowDown,
   MoveColumnLeft,
   MoveColumnRight,
+  ToggleRowNumbers,
+  ToggleStickyHeader,
+  ToggleStickyFirstColumn,
+  CellBackgroundButtons,
+  TableColumnResizer,
+  ResetColumnWidths,
+  CELL_BACKGROUND_FILLS,
+  CELL_BACKGROUND_TOKENS,
   useTableGridPicker,
   useTableHover,
 } from "./table";
-export type { TableState, InsertTableButtonProps, TableButtonProps, TableGridPicker, TableHoverHandle, TableHoverRect } from "./table";
+export type { TableState, InsertTableButtonProps, TableButtonProps, TableGridPicker, TableHoverHandle, TableHoverRect, CellBackgroundButtonsProps, CellBackgroundToken } from "./table";
 export type {
   OptionProps,
   SuggestionRange,

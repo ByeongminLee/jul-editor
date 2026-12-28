@@ -12,9 +12,11 @@
 // (Google Docs/Word/Notion/GitHub) via the plain tag-name whitelist.
 
 import { coreRegistry } from "./builtins-serde.js";
+import { blockTableGrid } from "./table-serde.js";
 import type { DOMParserLike, FromHTMLOptions, FromHTMLResult, LossyEntry, PendingUpload } from "./types.js";
 import { COLOR_PALETTE } from "../model/builtins.js";
 import { normalizeDoc, TEXT_ALIGN_VALUES } from "../model/canonical.js";
+import { singleColumnCells } from "../model/column-width.js";
 import { ensureUniqueIds, newId } from "../model/id.js";
 import { CURRENT_VERSION } from "../model/migrate.js";
 import type { ParseCtx, Registry } from "../model/schema.js";
@@ -374,10 +376,37 @@ function tableBlockFromEl(table: Element, ctx: Ctx): Block {
   }
   const firstRowAllTh = rows.length > 0 && Array.from(rows[0]!.children).every((c) => c.tagName === "TH");
   const headerRow = sawThead || firstRowAllTh;
-  const block: Block = { id: newId(), type: "table", props: { headerRow } };
+  const props: Record<string, Json> = { headerRow };
+  if (table.hasAttribute("data-jul-editor-row-numbers")) props.rowNumbers = true;
+  if (table.hasAttribute("data-jul-editor-sticky-header")) props.stickyHeader = true;
+  if (table.hasAttribute("data-jul-editor-sticky-first-column")) props.stickyFirstColumn = true;
+  const block: Block = { id: newId(), type: "table", props };
   const rowBlocks = rows.map((tr) => rowBlockFromEl(tr, ctx));
   if (rowBlocks.length) block.children = rowBlocks;
+  // <colgroup><col> widths land on the top row's single-column cells (one width per column).
+  const colgroup = Array.from(table.children).find((c) => c.tagName === "COLGROUP");
+  const widths = colgroup ? Array.from(colgroup.children).filter((c) => c.tagName === "COL").map(parseColWidth) : [];
+  if (widths.some((w) => w !== undefined)) {
+    // Each column's width goes to its topmost single-column cell: the same cell the column width rule reads.
+    const grid = blockTableGrid(block, ctx.registry);
+    const byId = new Map(rowBlocks.flatMap((r) => r.children ?? []).map((c) => [c.id, c]));
+    widths.forEach((w, col) => {
+      const target = w === undefined ? undefined : byId.get(singleColumnCells(grid, col)[0]?.cellId ?? "");
+      if (target && w !== undefined) target.props.width = w;
+    });
+  }
   return block;
+}
+
+/** A pasted column width: a plain number of px (style "width:120px" or attribute width="120"), rounded and clamped to 48..1200. Anything else is dropped. */
+function parseColWidth(col: Element): number | undefined {
+  const style = /(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px\s*(?:;|$)/i.exec(col.getAttribute("style") ?? "");
+  const attr = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/i.exec(col.getAttribute("width") ?? "");
+  const raw = style?.[1] ?? attr?.[1];
+  if (raw === undefined) return undefined;
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(1200, Math.max(48, n));
 }
 
 /** reads a <td>/<th>'s own `colspan`/`rowspan` attribute back, clamped
@@ -398,6 +427,8 @@ function rowBlockFromEl(tr: Element, ctx: Ctx): Block {
       const props: Record<string, Json> = {};
       if (colspan !== 1) props.colspan = colspan;
       if (rowspan !== 1) props.rowspan = rowspan;
+      const bg = sanitizeColorToken(cell.getAttribute("data-jul-editor-block-bg"));
+      if (bg && bg !== "default") props.backgroundColor = bg;
       return {
         id: newId(),
         type: "tableCell",

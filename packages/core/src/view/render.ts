@@ -5,13 +5,16 @@
 
 import { getProp, isText } from "../model/canonical.js";
 import { newId } from "../model/id.js";
+import { columnWidths } from "../model/column-width.js";
 import { isVoidBlockSpec } from "../model/schema.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Inline, MentionInline } from "../model/types.js";
-import { contentLength, recordToBlock } from "../store/store.js";
+import { contentLength, recordToBlock, siblingsOf } from "../store/store.js";
+import { tableGrid } from "../store/table.js";
+import type { BlockRecord } from "../store/types.js";
 import type { Store } from "../store/types.js";
 import { ensureDecoration, teardownDecoration } from "./decorations.js";
-import { BLOCK_ATTR, BLOCK_BG_ATTR, BLOCK_COLOR_ATTR, CHILDREN_ATTR, COLSPAN_ATTR, CONTENT_ATTR, DEPTH_ATTR, EMPTY_ATTR, FOCUSED_ATTR, ID_ATTR, INDEX_ATTR, LEVEL_ATTR, PLACEHOLDER_TEXT_ATTR, RESERVED_WRAPPER_ATTRS, ROWSPAN_ATTR, TEXT_ALIGN_ATTR, TYPE_ATTR, VOID_ATTR, WIDGET_ATTR } from "./dom.js";
+import { BLOCK_ATTR, BLOCK_BG_ATTR, BLOCK_COLOR_ATTR, CHILDREN_ATTR, COLSPAN_ATTR, CONTENT_ATTR, DEPTH_ATTR, EMPTY_ATTR, FIRST_COLUMN_CELL_ATTR, HEADER_ROW_ATTR, FOCUSED_ATTR, ID_ATTR, INDEX_ATTR, LEVEL_ATTR, PLACEHOLDER_TEXT_ATTR, RESERVED_WRAPPER_ATTRS, ROW_NUMBERS_ATTR, ROW_NUMBER_ATTR, ROWSPAN_ATTR, STICKY_FIRST_COLUMN_ATTR, STICKY_HEADER_ATTR, TEXT_ALIGN_ATTR, TYPE_ATTR, VOID_ATTR, WIDGET_ATTR } from "./dom.js";
 import { applyDecorations } from "./inline-decorations.js";
 import type { DecorationSet } from "./inline-decorations.js";
 import { buildContentDOM, plainTextOf, renderMentionNode, runKey } from "./inline-dom.js";
@@ -39,6 +42,8 @@ export interface BlockEls {
    * structure (insert/remove/move) instead of text. */
   lastChildIds?: readonly string[];
   lastTableHeader?: boolean;
+  /** The table's placement key last rendered (see columnInfo). A change re-walks the cells. */
+  lastPlacement?: number[];
   listDomId?: string;
   /** Attribute names last written from BlockSpec.wrapperAttrs, so a name that
    * disappears from the next result is removed again (core never removes an attr it did not write). */
@@ -283,6 +288,50 @@ function patchContent(els: BlockEls, inlines: NonNullable<Block["content"]>, ski
   els.lastContent = inlines;
 }
 
+/** Custom properties the stylesheet lays out from (table.css). The core sets these only; it never sets a layout style. */
+const ROW_VAR = "--jul-row";
+const COL_VAR = "--jul-col";
+const COLSPAN_VAR = "--jul-colspan";
+const ROWSPAN_VAR = "--jul-rowspan";
+const TRACKS_VAR = "--jul-tracks";
+function sameNumbers(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+interface ColumnInfo {
+  /** Grid column (0-based) of every anchor cell. */
+  colOf: Map<string, number>;
+  /** Column widths (px), null = automatic. */
+  widths: (number | null)[];
+  /** One grid track per column for the table's grid (px or auto), e.g. "88px auto". */
+  tracks: string;
+  /** Flat [row, col, colspan, rowspan] per anchor (grid order), then the widths (-1 = automatic). A change re-walks the table. */
+  placement: number[];
+}
+const columnCache = new WeakMap<Map<string, BlockRecord>, Map<string, ColumnInfo>>();
+
+/** Grid column of every anchor cell in `tableId`, each column's width (px) by the column width rule (model/column-width.ts), and the grid's track list. */
+function columnInfo(store: Store, registry: Registry, tableId: string): ColumnInfo {
+  let perTable = columnCache.get(store.records);
+  if (!perTable) columnCache.set(store.records, (perTable = new Map()));
+  const hit = perTable.get(tableId);
+  if (hit) return hit;
+  const grid = tableGrid(store, registry, tableId);
+  const colOf = new Map<string, number>();
+  const placement: number[] = [];
+  grid.forEach((row, r) => row.forEach((g, c) => {
+    if (!g?.isAnchor) return;
+    colOf.set(g.cellId, c);
+    placement.push(r, c, g.colspan, g.rowspan);
+  }));
+  const widths = columnWidths(grid);
+  for (const w of widths) placement.push(w ?? -1);
+  const info: ColumnInfo = { colOf, widths, tracks: widths.map((w) => (w === null ? "auto" : `${w}px`)).join(" "), placement };
+  perTable.set(tableId, info);
+  return info;
+}
+
 const WRAPPER_ATTR_NAME = /^(?:role|(?:data|aria)-[a-z0-9-]+)$/;
 
 /** Mirrors BlockSpec.wrapperAttrs plus the core block-style props (textAlign, textColor,
@@ -361,6 +410,40 @@ export function renderBlock(id: string, store: Store, ctx: ViewRenderCtx, seen: 
     else els.wrapper.removeAttribute(COLSPAN_ATTR);
     if (rowspan > 1) els.wrapper.setAttribute(ROWSPAN_ATTR, String(rowspan));
     else els.wrapper.removeAttribute(ROWSPAN_ATTR);
+    // Grid placement: custom properties only (the stylesheet lays the cell out, see table.css).
+    // The row position is on the row element and inherited here, so inserting a row rewrites rows only.
+    const tableId = store.records.get(rec.parentId ?? "")?.parentId ?? null;
+    const col = tableId ? columnInfo(store, ctx.registry, tableId).colOf.get(id) ?? 0 : 0;
+    els.wrapper.style.setProperty(COL_VAR, String(col + 1));
+    els.wrapper.style.setProperty(COLSPAN_VAR, String(colspan));
+    els.wrapper.style.setProperty(ROWSPAN_VAR, String(rowspan));
+    if (col === 0) els.wrapper.setAttribute(FIRST_COLUMN_CELL_ATTR, "");
+    else els.wrapper.removeAttribute(FIRST_COLUMN_CELL_ATTR);
+  }
+
+  // Table display flags and row numbers (see view/dom.ts). A row's number is
+  // recomputed from its index on every render that reaches it, so insert, move,
+  // delete and sort need no stored numbers. The header row never gets one.
+  let rowIndex = -1;
+  if (rec.type === "table") {
+    els.wrapper.style.setProperty(TRACKS_VAR, columnInfo(store, ctx.registry, id).tracks);
+    const flag = (key: string, attr: string) => {
+      const on = getProp<boolean>({ id, type: rec.type, props: rec.props }, key, ctx.registry) === true;
+      if (on) els.wrapper.setAttribute(attr, "");
+      else els.wrapper.removeAttribute(attr);
+    };
+    flag("rowNumbers", ROW_NUMBERS_ATTR);
+    flag("stickyHeader", STICKY_HEADER_ATTR);
+    flag("stickyFirstColumn", STICKY_FIRST_COLUMN_ATTR);
+  } else if (rec.type === "tableRow") {
+    const { parentId: tableId, index } = siblingsOf(store, id);
+    rowIndex = index;
+    els.wrapper.style.setProperty(ROW_VAR, String(index + 1));
+    const tableRec = tableId ? store.records.get(tableId) : undefined;
+    const hasHeader = !!tableRec && tableRec.type === "table" && (getProp<boolean>({ id: tableRec.id, type: tableRec.type, props: tableRec.props }, "headerRow", ctx.registry) ?? true);
+    els.wrapper.toggleAttribute(HEADER_ROW_ATTR, hasHeader && index === 0);
+    if (index >= 0 && !(hasHeader && index === 0)) els.wrapper.setAttribute(ROW_NUMBER_ATTR, String(hasHeader ? index : index + 1));
+    else els.wrapper.removeAttribute(ROW_NUMBER_ATTR);
   }
 
   syncWrapperAttrs(els, spec, store, id, rec.props);
@@ -384,6 +467,7 @@ export function renderBlock(id: string, store: Store, ctx: ViewRenderCtx, seen: 
   semanticAttr("aria-level", rec.type === "heading" ? els.wrapper.getAttribute(LEVEL_ATTR) ?? "1" : null);
   semanticAttr("aria-colspan", rec.type === "tableCell" ? els.wrapper.getAttribute(COLSPAN_ATTR) : null);
   semanticAttr("aria-rowspan", rec.type === "tableCell" ? els.wrapper.getAttribute(ROWSPAN_ATTR) : null);
+  semanticAttr("aria-rowindex", rec.type === "tableRow" && rowIndex >= 0 ? String(rowIndex + 1) : null);
 
   if (isVoidSpec(spec)) {
     // this block used to be a text/container block (its type just
@@ -497,9 +581,12 @@ export function renderBlock(id: string, store: Store, ctx: ViewRenderCtx, seen: 
     const header = rec.type === "table" ? (getProp<boolean>({ id, type: rec.type, props: rec.props }, "headerRow", ctx.registry) ?? true) : undefined;
     const headerChanged = header !== undefined && els.lastTableHeader !== undefined && header !== els.lastTableHeader;
     els.lastTableHeader = header;
-    if (!ctx.partial || els.lastChildIds !== rec.childIds || depthChanged || headerChanged) {
+    const placement = rec.type === "table" ? columnInfo(store, ctx.registry, id).placement : undefined;
+    const colsChanged = placement !== undefined && els.lastPlacement !== undefined && !sameNumbers(placement, els.lastPlacement);
+    els.lastPlacement = placement;
+    if (!ctx.partial || els.lastChildIds !== rec.childIds || depthChanged || headerChanged || colsChanged) {
       const partial = ctx.partial;
-      if (headerChanged) ctx.partial = false;
+      if (headerChanged || colsChanged) ctx.partial = false;
       renderChildren(els.children, rec.childIds, store, ctx, seen, depth + 1);
       ctx.partial = partial;
       els.lastChildIds = rec.childIds;

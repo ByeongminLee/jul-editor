@@ -274,10 +274,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .editor-content [data-type=codeBlock][data-jul-editor-block] { display: flex; flex-direction: column-reverse; }
 .editor-content [data-jul-editor-code-chrome] { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #dce4eb; font: 10px "DM Sans", sans-serif; }
 .editor-content [data-jul-editor-code-chrome] select, .editor-content [data-jul-editor-code-chrome] button { border: 1px solid #d8e2e9; border-radius: 5px; background: #fff; color: #63768b; padding: 3px 6px; font-size: 10px; }
-.editor-content [data-type=table] { display: table; width: 100%; margin: 16px 0; border-collapse: collapse; }
-.editor-content [data-type=table] > [data-jul-editor-children], .editor-content [data-type=tableRow] > [data-jul-editor-children] { display: contents; }
-.editor-content [data-type=tableRow] { display: table-row; }
-.editor-content [data-type=tableCell] { display: table-cell; border: 1px solid #d8e3e9; padding: 6px 9px; font-size: 12px; }
 .editor-content [data-jul-editor-content][data-placeholder] { position: relative; }
 .editor-content [data-jul-editor-content][data-placeholder]:empty::before, .editor-content [data-jul-editor-empty][data-jul-editor-focused] > [data-jul-editor-content]::before { content: attr(data-placeholder); position: absolute; inset: 0 auto auto 0; color: #a7b4c0; pointer-events: none; white-space: nowrap; }
 .editor-content [data-jul-editor-selected] { outline: 2px solid #a4b1e9; border-radius: 5px; }

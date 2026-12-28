@@ -16,7 +16,15 @@ export {
   MoveRowDown,
   MoveColumnLeft,
   MoveColumnRight,
+  ToggleRowNumbers,
+  ToggleStickyHeader,
+  ToggleStickyFirstColumn,
+  CellBackgroundButtons,
 } from "./table-commands.js";
+export { TableColumnResizer, ResetColumnWidths } from "./table-resize.js";
+export type { CellBackgroundButtonsProps } from "./table-commands.js";
+export { CELL_BACKGROUND_FILLS, CELL_BACKGROUND_TOKENS, CELL_TEXT_COLOR, isCellBackgroundToken } from "./cell-background.js";
+export type { CellBackgroundToken } from "./cell-background.js";
 export type { InsertTableButtonProps, TableButtonProps } from "./table-commands.js";
 export { useTableGridPicker } from "./use-table-grid-picker.js";
 export type { TableGridPicker } from "./use-table-grid-picker.js";

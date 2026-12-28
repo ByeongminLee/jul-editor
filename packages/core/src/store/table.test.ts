@@ -4,6 +4,7 @@ import { applyOp } from "./ops.js";
 import {
   buildAddColumnOps,
   buildAddRowOps,
+  buildCellBackgroundOps,
   buildDeleteColumnOps,
   buildDeleteRowOps,
   buildDeleteTableOps,
@@ -537,5 +538,59 @@ describe("table paste of a merged region", () => {
     const pastedGrid = tableGrid(next, r, "t1");
     expect(pastedGrid[1]![1]!.cellId).toBe("c00");
     expect(pastedGrid[0]![2]!.cellId).toBe("c02"); // untouched, outside the pasted 2x2
+  });
+});
+
+describe("cell background", () => {
+  it("sets backgroundColor on every cell in the rectangle, one op per cell", () => {
+    const store = tableStore();
+    const res = buildCellBackgroundOps(store, r, "t1", 0, 0, 1, 1, "yellow");
+    expect(res).not.toBeNull();
+    const after = commitAll(store, res!.ops);
+    for (const id of ["a1", "b1", "a2", "b2"]) expect(after.records.get(id)?.props.backgroundColor).toBe("yellow");
+    expect(res!.selection).toEqual({ type: "cells", tableId: "t1", anchor: [0, 0], focus: [1, 1] });
+  });
+
+  it("touches only the rectangle", () => {
+    const store = tableStore();
+    const after = commitAll(store, buildCellBackgroundOps(store, r, "t1", 1, 1, 1, 1, "blue")!.ops);
+    expect(after.records.get("b2")?.props.backgroundColor).toBe("blue");
+    expect(after.records.get("a1")?.props.backgroundColor).toBeUndefined();
+  });
+
+  it("refuses a token outside the palette (never stores hex or unknown names)", () => {
+    const store = tableStore();
+    expect(buildCellBackgroundOps(store, r, "t1", 0, 0, 0, 0, "#ff0000")).toBeNull();
+    expect(buildCellBackgroundOps(store, r, "t1", 0, 0, 0, 0, "javascript:x")).toBeNull();
+  });
+
+  it("'default' clears the background", () => {
+    const store = tableStore();
+    const set = commitAll(store, buildCellBackgroundOps(store, r, "t1", 0, 0, 0, 0, "green")!.ops);
+    const cleared = commitAll(set, buildCellBackgroundOps(set, r, "t1", 0, 0, 0, 0, "default")!.ops);
+    expect(cleared.records.get("a1")?.props.backgroundColor).toBeUndefined();
+  });
+
+  it("a merged cell gets exactly one op (its anchor), and a rectangle over a span hits the anchor", () => {
+    const store = storeFrom([
+      {
+        id: "t1",
+        type: "table",
+        props: {},
+        children: [
+          { id: "r1", type: "tableRow", props: {}, children: [cell("a1", "A1"), cell("b1", "B1")] },
+          { id: "r2", type: "tableRow", props: {}, children: [cell("a2", "A2")] },
+        ],
+      },
+    ]);
+    // a1 spans two rows, so a2 is not its own block; rectangle covers the span.
+    const withSpan = commitAll(store, [{ type: "setProps", id: "a1", patch: { rowspan: 2 } }]);
+    const res = buildCellBackgroundOps(withSpan, r, "t1", 0, 0, 1, 0, "gray");
+    expect(res!.ops).toHaveLength(1);
+    expect(commitAll(withSpan, res!.ops).records.get("a1")?.props.backgroundColor).toBe("gray");
+  });
+
+  it("returns null for an out-of-range rectangle", () => {
+    expect(buildCellBackgroundOps(tableStore(), r, "t1", 0, 0, 5, 5, "red")).toBeNull();
   });
 });

@@ -119,3 +119,144 @@ describe("table fromHTML (reads colspan/rowspan back, clamped)", () => {
     expect(table.children![0]!.children![0]!.props.colspan).toBe(2);
   });
 });
+
+describe("table display flags and cell background", () => {
+  function styledDoc(): Doc {
+    return {
+      version: 1,
+      blocks: [
+        {
+          id: "t1",
+          type: "table",
+          props: { rowNumbers: true, stickyHeader: true, stickyFirstColumn: true },
+          children: [
+            { id: "r0", type: "tableRow", props: {}, children: [cell("h0", "Head")] },
+            { id: "r1", type: "tableRow", props: {}, children: [{ id: "c1", type: "tableCell", props: { backgroundColor: "yellow" }, content: [{ type: "text", text: "Tinted" }] }] },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("HTML round trip keeps the flags and the cell background", () => {
+    const html = toHTML(styledDoc());
+    expect(html).toContain("data-jul-editor-row-numbers");
+    expect(html).toContain('data-jul-editor-block-bg="yellow"');
+    const table = fromHTML(html).doc.blocks.find((b) => b.type === "table")!;
+    expect(table.props).toMatchObject({ rowNumbers: true, stickyHeader: true, stickyFirstColumn: true });
+    expect(table.children![1]!.children![0]!.props.backgroundColor).toBe("yellow");
+  });
+
+  it("HTML round trip is stable (the table markup survives a second toHTML)", () => {
+    const once = toHTML(styledDoc());
+    expect(toHTML(fromHTML(once).doc)).toContain(once);
+  });
+
+  it("an old table without the flags parses with no flags and no background", () => {
+    const table = fromHTML(`<table data-jul-editor-type="table"><tbody><tr><td>A</td></tr></tbody></table>`).doc.blocks[0]!;
+    expect(table.props.rowNumbers).toBeUndefined();
+    expect(table.children![0]!.children![0]!.props.backgroundColor).toBeUndefined();
+  });
+
+  it("drops a background that is not a palette token on HTML paste", () => {
+    const table = fromHTML(`<table><tbody><tr><td data-jul-editor-block-bg="url(x)">A</td></tr></tbody></table>`).doc.blocks[0]!;
+    expect(table.children![0]!.children![0]!.props.backgroundColor).toBeUndefined();
+  });
+
+  it("Markdown keeps the text and reports the number column and background as lossy", () => {
+    const { markdown, lossy } = toMarkdown(styledDoc());
+    expect(markdown).toContain("Tinted");
+    expect(markdown).toContain("Head");
+    expect(lossy).toEqual(expect.arrayContaining([
+      { blockId: "t1", type: "table", reason: "table-row-numbers" },
+      { blockId: "c1", type: "tableCell", reason: "cell-background" },
+    ]));
+  });
+});
+
+describe("column widths in HTML and Markdown", () => {
+  function widthDoc(): Doc {
+    return {
+      version: 1,
+      blocks: [
+        {
+          id: "t1",
+          type: "table",
+          props: {},
+          children: [
+            { id: "r0", type: "tableRow", props: {}, children: [{ id: "h0", type: "tableCell", props: { width: 180 }, content: [{ type: "text", text: "Name" }] }, cell("h1", "Qty")] },
+            { id: "r1", type: "tableRow", props: {}, children: [cell("b0", "Ann"), cell("b1", "3")] },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("emits a colgroup with the width of each column that has one, and round-trips it", () => {
+    const html = toHTML(widthDoc());
+    expect(html).toContain("<colgroup>");
+    expect(html).toContain('<col style="width:180px">');
+    expect(html).toContain("<col>");
+    const table = fromHTML(html).doc.blocks.find((b) => b.type === "table")!;
+    expect(table.children![0]!.children![0]!.props.width).toBe(180);
+    expect(table.children![0]!.children![1]!.props.width).toBeUndefined();
+  });
+
+  it("writes no colgroup when no column has a width (old documents unchanged)", () => {
+    const html = toHTML({ version: 1, blocks: [{ id: "t1", type: "table", props: {}, children: [{ id: "r0", type: "tableRow", props: {}, children: [cell("a")] }] }] });
+    expect(html).not.toContain("colgroup");
+  });
+
+  it("validates widths from pasted HTML: numbers only, clamped to 48..1200, anything else dropped", () => {
+    const pasted = (col: string) => fromHTML(`<table><colgroup>${col}</colgroup><tbody><tr><td>A</td></tr></tbody></table>`).doc.blocks[0]!.children![0]!.children![0]!.props.width;
+    expect(pasted('<col style="width:9999px">')).toBe(1200);
+    expect(pasted('<col style="width:10px">')).toBe(48);
+    expect(pasted('<col style="width:120.4px">')).toBe(120);
+    expect(pasted('<col width="200">')).toBe(200);
+    expect(pasted('<col style="width:expression(alert(1))">')).toBeUndefined();
+    expect(pasted('<col style="width:abc">')).toBeUndefined();
+    expect(pasted("<col>")).toBeUndefined();
+  });
+
+  it("Markdown keeps the text and reports column widths as lossy", () => {
+    const { markdown, lossy } = toMarkdown(widthDoc());
+    expect(markdown).toContain("Ann");
+    expect(lossy).toEqual(expect.arrayContaining([{ blockId: "h0", type: "tableCell", reason: "column-width" }]));
+  });
+});
+
+describe("column widths under a merged title row", () => {
+  // Row 0 is one title cell across three columns; the widths live on row 1.
+  function titledDoc(): Doc {
+    const withWidth = (id: string, width: number): Block => ({ id, type: "tableCell", props: { width }, content: [{ type: "text", text: id }] });
+    return {
+      version: 1,
+      blocks: [
+        {
+          id: "t1",
+          type: "table",
+          props: {},
+          children: [
+            { id: "r0", type: "tableRow", props: {}, children: [{ id: "title", type: "tableCell", props: { colspan: 3 }, content: [{ type: "text", text: "Title" }] }] },
+            { id: "r1", type: "tableRow", props: {}, children: [withWidth("a", 100), withWidth("b", 200), withWidth("c", 300)] },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("exports the widths from the rows below and imports them back onto the same columns", () => {
+    const html = toHTML(titledDoc());
+    expect(html).toContain('<col style="width:100px"><col style="width:200px"><col style="width:300px">');
+    const table = fromHTML(html).doc.blocks.find((b) => b.type === "table")!;
+    const below = table.children![1]!.children!;
+    expect(below.map((c) => c.props.width)).toEqual([100, 200, 300]);
+  });
+
+  it("an imported width under a merged top row lands on the topmost single-column cell of its column", () => {
+    const html = `<table><colgroup><col style="width:150px"><col><col></colgroup><tbody><tr><td colspan="3">Title</td></tr><tr><td>a</td><td>b</td><td>c</td></tr></tbody></table>`;
+    const table = fromHTML(html).doc.blocks.find((b) => b.type === "table")!;
+    expect(table.children![0]!.children![0]!.props.width).toBeUndefined();
+    expect(table.children![1]!.children![0]!.props.width).toBe(150);
+  });
+});

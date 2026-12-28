@@ -10,3 +10,4 @@ export * from "./url.js";
 export * from "./refs.js";
 export * from "./embed.js";
 export * from "./font-style.js";
+export * from "./table-grid.js";

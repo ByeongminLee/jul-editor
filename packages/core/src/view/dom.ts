@@ -70,6 +70,18 @@ export const CELL_SELECTED_ATTR = "data-jul-editor-cell-selected";
  * from these (see the README table recipe). */
 export const COLSPAN_ATTR = "data-jul-editor-colspan";
 export const ROWSPAN_ATTR = "data-jul-editor-rowspan";
+/** Table display flags (table block props, present only when on). The row number
+ * itself is computed here from the row's index, never stored: a body row carries
+ * `data-jul-editor-row-number` (1-based, header row excluded), and a host
+ * stylesheet draws it with `content: attr(...)`. */
+export const ROW_NUMBERS_ATTR = "data-jul-editor-row-numbers";
+export const STICKY_HEADER_ATTR = "data-jul-editor-sticky-header";
+export const STICKY_FIRST_COLUMN_ATTR = "data-jul-editor-sticky-first-column";
+/** Present on a tableCell whose anchor sits in grid column 1 (the sticky first column targets these). */
+export const FIRST_COLUMN_CELL_ATTR = "data-jul-editor-first-column";
+/** Present on the header row (the table's first row when headerRow is on). The sticky header rules target it, in the live and the read-only view. */
+export const HEADER_ROW_ATTR = "data-jul-editor-header-row";
+export const ROW_NUMBER_ATTR = "data-jul-editor-row-number";
 
 export const MARK_TAG_TO_TYPE: Record<string, string> = {
   STRONG: "bold",
@@ -163,6 +175,6 @@ export const BLOCK_BG_ATTR = "data-jul-editor-block-bg";
 
 /** Wrapper attributes owned by core; BlockSpec.wrapperAttrs may not write these. */
 export const RESERVED_WRAPPER_ATTRS: ReadonlySet<string> = new Set([
-  BLOCK_ATTR, ID_ATTR, TYPE_ATTR, LEVEL_ATTR, DEPTH_ATTR, INDEX_ATTR, SELECTED_ATTR, EMPTY_ATTR, FOCUSED_ATTR, CELL_SELECTED_ATTR, COLSPAN_ATTR, ROWSPAN_ATTR,
+  BLOCK_ATTR, ID_ATTR, TYPE_ATTR, LEVEL_ATTR, DEPTH_ATTR, INDEX_ATTR, SELECTED_ATTR, EMPTY_ATTR, FOCUSED_ATTR, CELL_SELECTED_ATTR, COLSPAN_ATTR, ROWSPAN_ATTR, FIRST_COLUMN_CELL_ATTR, HEADER_ROW_ATTR,
   TEXT_ALIGN_ATTR, BLOCK_COLOR_ATTR, BLOCK_BG_ATTR,
 ]);

@@ -27,6 +27,9 @@ import {
   buildDeleteColumnOps,
   buildDeleteRowOps,
   buildDeleteTableOps,
+  buildCellBackgroundOps,
+  buildColumnWidthOps,
+  buildResetColumnWidthsOps,
   buildMergeCellsOps,
   buildMoveColumnOps,
   buildMoveRowOps,
@@ -153,6 +156,12 @@ export interface Transaction {
    * rectangle is non-rectangular (a covered cell only partially inside it) or
    * already a single cell -- see store/table.ts's buildMergeCellsOps. */
   mergeCells(tableId: string, r1: number, c1: number, r2: number, c2: number): Transaction;
+  /** sets (or clears with "default") the palette background of every cell in the rectangle; see store/table.ts buildCellBackgroundOps. */
+  setCellBackground(tableId: string, r1: number, c1: number, r2: number, c2: number, color: string | null): Transaction;
+  /** sets column `col` width in px (clamped); see store/table.ts buildColumnWidthOps. */
+  setColumnWidth(tableId: string, col: number, px: number): Transaction;
+  /** clears every column width of the table. */
+  resetColumnWidths(tableId: string): Transaction;
   /** splits a merged `cellId` back into its own 1x1 cells (the anchor
    * keeps its content, the rest start empty); a no-op when it isn't merged. */
   splitCell(cellId: string): Transaction;
@@ -365,6 +374,15 @@ export function createTransaction(state: EditorState, registry: Registry): Trans
     },
     mergeCells(tableId, r1, c1, r2, c2) {
       return runTableOp(buildMergeCellsOps(store, registry, tableId, r1, c1, r2, c2));
+    },
+    setCellBackground(tableId, r1, c1, r2, c2, color) {
+      return runTableOp(buildCellBackgroundOps(store, registry, tableId, r1, c1, r2, c2, color));
+    },
+    setColumnWidth(tableId, col, px) {
+      return runTableOp(buildColumnWidthOps(store, registry, tableId, col, px));
+    },
+    resetColumnWidths(tableId) {
+      return runTableOp(buildResetColumnWidthsOps(store, registry, tableId));
     },
     splitCell(cellId) {
       return runTableOp(buildSplitCellOps(store, registry, cellId));

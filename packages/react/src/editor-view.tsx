@@ -1,8 +1,10 @@
 "use client";
 
-import { coreBlocks, coreInlines, coreMarks, coreRegistry, createRegistry, embedIframeSrc, getProp, isVoidBlockSpec, sanitizeUrl } from "@jul-editor/core";
+import { COLOR_PALETTE, coreBlocks, coreInlines, coreMarks, coreRegistry, createRegistry, embedIframeSrc, getProp, isVoidBlockSpec, sanitizeUrl, tableLayoutOf } from "@jul-editor/core";
+import type { TableLayout } from "@jul-editor/core";
 import type { Block, BlockSpec, Doc, Json, Registry } from "@jul-editor/core";
-import type { ComponentType, ReactNode } from "react";
+import type { ClipboardEvent, ComponentType, CSSProperties, ReactNode } from "react";
+import { toHTML, toText } from "@jul-editor/core/serde";
 import { renderPlainContent } from "./inline-content.js";
 import type { Locale } from "./labels.js";
 
@@ -60,11 +62,51 @@ function viewVoid(block: Block, locale: Locale): ReactNode {
   return <figure data-type={block.type} />;
 }
 
+/** Copy from the read-only table. The grid layout turns the browser's plain text into one cell per line, so both formats are written here:
+ * text/plain has one row per line with tabs between cells, text/html is the table markup. Only the selected cells are copied. */
+function copyTableSelection(event: ClipboardEvent<HTMLTableElement>, table: Block, registry: Registry): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const byId = new Map<string, Block>();
+  const index = (b: Block): void => { byId.set(b.id, b); b.children?.forEach(index); };
+  index(table);
+  const rows: Block[] = [];
+  for (const tr of Array.from(event.currentTarget.rows)) {
+    const row = byId.get(tr.getAttribute("data-id") ?? "");
+    const cells = Array.from(tr.cells).filter((td) => range.intersectsNode(td)).map((td) => byId.get(td.getAttribute("data-id") ?? ""));
+    if (row && cells.length > 0) rows.push({ ...row, children: cells.filter((c): c is Block => !!c) });
+  }
+  if (rows.length === 0) return;
+  const subset = { version: 1, blocks: [{ ...table, children: rows }] };
+  event.clipboardData.setData("text/plain", toText(subset, { registry }));
+  event.clipboardData.setData("text/html", toHTML(subset, { registry }));
+  event.preventDefault();
+}
+
 function span(value: Json | undefined): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value > 1 ? Math.min(value, 100) : undefined;
 }
 
-function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], locale: Locale, headerCells = false): ReactNode {
+/** A table's layout and row positions, for the rows and cells inside it (see tableLayoutOf). */
+interface TableRenderCtx {
+  layout: TableLayout;
+  /** 0-based index of each row among the table's rows (its --jul-row is index + 1). */
+  rowIndex: Map<string, number>;
+  hasHeader: boolean;
+  /** True inside the table's header row (its cells are columnheaders). */
+  inHeader?: boolean;
+}
+
+function tableRenderCtx(table: Block, registry: Registry): TableRenderCtx {
+  return {
+    layout: tableLayoutOf(table, registry),
+    rowIndex: new Map((table.children ?? []).map((row, i) => [row.id, i])),
+    hasHeader: getProp<boolean>(table, "headerRow", registry) !== false,
+  };
+}
+
+function renderBlocks(blocks: Block[], depth: number, registry: Registry, renderers: EditorViewProps["renderers"], locale: Locale, table?: TableRenderCtx): ReactNode {
   let ordered = 0;
   return blocks.map((block) => {
     ordered = block.type === "orderedListItem" ? ordered + 1 : 0;
@@ -80,16 +122,20 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
       : <div data-jul-editor-content>{block.type === "codeBlock"
         ? <pre><code>{renderPlainContent(block.content, registry)}</code></pre>
         : renderPlainContent(block.content, registry)}</div>);
+    const tctx = block.type === "table" ? tableRenderCtx(block, registry) : undefined;
+    const rowIdx = block.type === "tableRow" ? table?.rowIndex.get(block.id) : undefined;
+    const placed = block.type === "tableCell" ? table?.layout.placements.get(block.id) : undefined;
     let children: ReactNode;
     if (block.type === "table") {
+      // Native table markup (copy to Excel/Word/mail and no-stylesheet pages keep a table). Layout is CSS only (table.css).
       const rows = block.children ?? [];
-      const firstIsHeader = getProp<boolean>(block, "headerRow", registry) !== false;
-      children = <table data-jul-editor-children>
-        {firstIsHeader && rows[0] && <thead>{renderBlocks([rows[0]], depth + 1, registry, renderers, locale, true)}</thead>}
-        <tbody>{renderBlocks(firstIsHeader ? rows.slice(1) : rows, depth + 1, registry, renderers, locale)}</tbody>
+      const head = tctx?.hasHeader && rows[0] ? rows[0] : undefined;
+      children = <table role="table" data-jul-editor-children onCopy={(e) => copyTableSelection(e, block, registry)}>
+        {head && <thead role="rowgroup">{renderBlocks([head], depth + 1, registry, renderers, locale, { ...tctx!, inHeader: true })}</thead>}
+        <tbody role="rowgroup">{renderBlocks(head ? rows.slice(1) : rows, depth + 1, registry, renderers, locale, tctx)}</tbody>
       </table>;
     } else if (block.type === "tableRow") {
-      children = renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale, headerCells);
+      children = renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale, table);
     } else if (hasChildren) {
       children = <div data-jul-editor-children>{renderBlocks(block.children ?? [], depth + 1, registry, renderers, locale)}</div>;
     }
@@ -106,12 +152,26 @@ function renderBlocks(blocks: Block[], depth: number, registry: Registry, render
       "data-jul-editor-colspan": colspan, "data-jul-editor-rowspan": rowspan,
       "data-jul-editor-empty": hasContent && !block.content?.length ? "" : undefined,
     };
-    if (block.type === "tableRow") return <tr key={block.id} {...attrs} data-jul-editor-children="">{rendered}</tr>;
-    if (block.type === "tableCell") {
-      const CellTag = headerCells ? "th" : "td";
-      return <CellTag key={block.id} {...attrs} colSpan={colspan} rowSpan={rowspan} scope={headerCells ? "col" : undefined}>{rendered}</CellTag>;
+    if (block.type === "tableRow") {
+      // Placement by custom properties (table.css lays the cells out as a grid). The header row carries an attribute for the sticky rules.
+      const hasHeader = table?.hasHeader ?? true;
+      const isHeader = !!table?.inHeader;
+      const number = rowIdx === undefined || (hasHeader && rowIdx === 0) ? undefined : String(hasHeader ? rowIdx : rowIdx + 1);
+      return <tr key={block.id} {...attrs} role="row" data-jul-editor-children="" data-jul-editor-header-row={isHeader ? "" : undefined} data-jul-editor-row-number={number} style={{ "--jul-row": String((rowIdx ?? 0) + 1) } as CSSProperties}>{rendered}</tr>;
     }
-    return <div key={block.id} {...attrs}>
+    if (block.type === "tableCell") {
+      const bg = getProp<string>(block, "backgroundColor", registry);
+      const token = typeof bg === "string" && bg !== "default" && (COLOR_PALETTE as readonly string[]).includes(bg) ? bg : undefined;
+      const style = { "--jul-col": String((placed?.col ?? 0) + 1), "--jul-colspan": String(placed?.colspan ?? 1), "--jul-rowspan": String(placed?.rowspan ?? 1) } as CSSProperties;
+      if (table?.inHeader) return <th key={block.id} {...attrs} role="columnheader" scope="col" colSpan={colspan} rowSpan={rowspan} data-jul-editor-block-bg={token} data-jul-editor-first-column={placed?.col === 0 ? "" : undefined} style={style}>{rendered}</th>;
+      return <td key={block.id} {...attrs} role="cell" colSpan={colspan} rowSpan={rowspan} data-jul-editor-block-bg={token} data-jul-editor-first-column={placed?.col === 0 ? "" : undefined} style={style}>{rendered}</td>;
+    }
+    const tableAttrs = tctx ? {
+      "data-jul-editor-row-numbers": getProp<boolean>(block, "rowNumbers", registry) === true ? "" : undefined,
+      "data-jul-editor-sticky-header": getProp<boolean>(block, "stickyHeader", registry) === true ? "" : undefined,
+      "data-jul-editor-sticky-first-column": getProp<boolean>(block, "stickyFirstColumn", registry) === true ? "" : undefined,
+    } : undefined;
+    return <div key={block.id} {...attrs} {...tableAttrs} style={tctx ? { "--jul-tracks": tctx.layout.tracks } as CSSProperties : undefined}>
       {isVoid ? <div data-jul-editor-void="">{rendered}</div> : rendered}
     </div>;
   });

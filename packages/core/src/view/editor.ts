@@ -10,6 +10,7 @@ import type { Block, Doc, Json, Mark } from "../model/types.js";
 import { blockTypeTargets } from "../store/edits.js";
 import { createHistory } from "../store/history.js";
 import { fromDoc, toDoc } from "../store/store.js";
+import { blockRect } from "./row-rect.js";
 import { cellGridPosition, cellIdAt, cellPosition } from "../store/table.js";
 import { applyOp } from "../store/ops.js";
 import { createTransaction, resolveMoveTarget } from "../store/transaction.js";
@@ -148,6 +149,18 @@ export interface Editor {
     deleteColumn(): void;
     deleteTable(): void;
     toggleHeaderRow(): void;
+    /** Table display toggles (current table). Row numbers, sticky header row, sticky first column. */
+    toggleRowNumbers(): void;
+    toggleStickyHeader(): void;
+    toggleStickyFirstColumn(): void;
+    /** Sets the palette background of the current cell, or of every cell in the current `cells`
+     * rectangle. `null` or "default" clears it. A no-op outside a table or for a color not in the palette. */
+    setCellBackground(color: string | null): void;
+    /** Sets the current table's column width in px (clamped to 48..1200). One call is one undo step;
+     * the react drag handle calls it once on release. A no-op outside a table or for a spanned top-row column. */
+    setColumnWidth(col: number, px: number): void;
+    /** Clears every column width of the current table (automatic layout again). */
+    resetColumnWidths(): void;
     /** merges the current `cells` selection's rectangle into one cell;
      * a no-op when the selection isn't a `cells` rectangle, or the rectangle
      * is non-rectangular/already a single cell. */
@@ -476,6 +489,34 @@ export function createEditor(options: CreateEditorOptions): Editor {
       const tableId = currentTableId();
       if (tableId) commitAndSync((tx) => tx.toggleHeaderRow(tableId));
     },
+    toggleRowNumbers() {
+      toggleTableFlag("rowNumbers");
+    },
+    toggleStickyHeader() {
+      toggleTableFlag("stickyHeader");
+    },
+    toggleStickyFirstColumn() {
+      toggleTableFlag("stickyFirstColumn");
+    },
+    setColumnWidth(col, px) {
+      const tableId = currentTableId();
+      if (tableId) commitAndSync((tx) => tx.setColumnWidth(tableId, col, px));
+    },
+    resetColumnWidths() {
+      const tableId = currentTableId();
+      if (tableId) commitAndSync((tx) => tx.resetColumnWidths(tableId));
+    },
+    setCellBackground(color) {
+      const sel = view.getState().selection;
+      const tableId = currentTableId();
+      if (!tableId) return;
+      const pos = sel?.type === "cells" ? null : currentGridPos();
+      const rect = sel?.type === "cells"
+        ? { r1: Math.min(sel.anchor[0], sel.focus[0]), c1: Math.min(sel.anchor[1], sel.focus[1]), r2: Math.max(sel.anchor[0], sel.focus[0]), c2: Math.max(sel.anchor[1], sel.focus[1]) }
+        : pos ? { r1: pos.row, c1: pos.col, r2: pos.row + pos.rowspan - 1, c2: pos.col + pos.colspan - 1 } : null;
+      if (!rect) return;
+      commitAndSync((tx) => tx.setCellBackground(tableId, rect.r1, rect.c1, rect.r2, rect.c2, color));
+    },
     mergeCells() {
       const sel = view.getState().selection;
       if (sel?.type !== "cells") return;
@@ -582,6 +623,16 @@ export function createEditor(options: CreateEditorOptions): Editor {
       }
     }
     return nearest;
+  }
+
+  /** Flips a boolean display prop on the current table (see store/table.ts). */
+  function toggleTableFlag(key: "rowNumbers" | "stickyHeader" | "stickyFirstColumn"): void {
+    const tableId = currentTableId();
+    if (!tableId) return;
+    const rec = view.getState().store.records.get(tableId);
+    if (!rec) return;
+    const current = rec.props[key] === true;
+    commitAndSync((tx) => tx.setProps(tableId, { [key]: !current }));
   }
 
   function currentTableId(): string | null {
@@ -826,11 +877,11 @@ export function createEditor(options: CreateEditorOptions): Editor {
     getBlockAtPoint(x, y) {
       const el = blockElementAt(x, y);
       const id = el?.getAttribute(ID_ATTR);
-      return id ? { id, rect: el!.getBoundingClientRect() } : null;
+      return id ? { id, rect: (blockRect(el!) ?? el!.getBoundingClientRect()) as DOMRect } : null; // a row rect is a plain box; callers read only the box fields
     },
     getBlockRect(id) {
       const el = element.querySelector(`[${BLOCK_ATTR}][${ID_ATTR}="${id}"]`);
-      return el ? el.getBoundingClientRect() : null;
+      return el ? (blockRect(el) as DOMRect | null) : null;
     },
     moveBlockTo(id, target) {
       const resolved = resolveMoveTarget(view.getState().store, registry, id, target);

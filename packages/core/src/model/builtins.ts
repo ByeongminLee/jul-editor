@@ -80,7 +80,9 @@ export const table = defineBlock({
   content: "none",
   children: ["tableRow"],
   isolating: true,
-  props: { headerRow: true },
+  // rowNumbers: number body rows in the view (computed in render, never stored in cells).
+  // stickyHeader / stickyFirstColumn: CSS hooks for a scrolling table (host stylesheet).
+  props: { headerRow: true, rowNumbers: false, stickyHeader: false, stickyFirstColumn: false },
 });
 
 export const tableRow = defineBlock({

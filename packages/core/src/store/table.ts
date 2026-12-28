@@ -15,7 +15,11 @@
 // table with no merged cells (still the common case, and exactly what the
 // original childIds-based functions below were written/tested against).
 
+import { COLOR_PALETTE } from "../model/builtins.js";
 import { getProp } from "../model/canonical.js";
+import { columnWidthHolder, singleColumnCells } from "../model/column-width.js";
+import { clampSpan, spanGrid } from "../model/table-grid.js";
+export { columnWidths, singleColumnCells } from "../model/column-width.js"; // the reader, for the view and the resize handle
 import { newId } from "../model/id.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Inline, Json } from "../model/types.js";
@@ -86,17 +90,6 @@ export interface TableOpResult {
 
 // ---- grid layout ------------------------------------------------------
 
-const MAX_SPAN = 100;
-
-/** Clamps a colspan/rowspan prop value to a sane, always-positive integer
- * (schema default 1; a corrupt/adversarial doc could otherwise carry a
- * negative or absurd span that would make grid layout loop forever or hand a
- * huge number straight to an HTML attribute). */
-function clampSpan(n: number | undefined): number {
-  if (typeof n !== "number" || !Number.isFinite(n) || n < 1) return 1;
-  return Math.min(Math.floor(n), MAX_SPAN);
-}
-
 function cellSpan(cellRec: BlockRecord | undefined, key: "colspan" | "rowspan", registry: Registry): number {
   if (!cellRec) return 1;
   return clampSpan(getProp<number>({ id: cellRec.id, type: cellRec.type, props: cellRec.props }, key, registry));
@@ -110,6 +103,8 @@ export interface GridCell {
   isAnchor: boolean;
   colspan: number;
   rowspan: number;
+  /** The cell's own `width` prop (px), read by the column width rule (model/column-width.ts). */
+  width?: number;
 }
 
 /** Computes a table's logical rows x cols grid (HTML table layout algorithm):
@@ -122,29 +117,13 @@ export interface GridCell {
 export function tableGrid(store: Store, registry: Registry, tableId: string): (GridCell | null)[][] {
   const table = store.records.get(tableId);
   if (!table) return [];
-  const rowIds = table.childIds;
-  const grid: (GridCell | null)[][] = rowIds.map(() => []);
-  for (let r = 0; r < rowIds.length; r++) {
-    const row = store.records.get(rowIds[r]!);
-    if (!row) continue;
-    let col = 0;
-    for (const cellId of row.childIds) {
-      while (grid[r]![col]) col++;
-      const cellRec = store.records.get(cellId);
-      const colspan = cellSpan(cellRec, "colspan", registry);
-      const rowspan = Math.min(cellSpan(cellRec, "rowspan", registry), rowIds.length - r);
-      for (let rr = r; rr < r + rowspan; rr++) {
-        (grid[rr] ??= []);
-        for (let cc = col; cc < col + colspan; cc++) {
-          grid[rr]![cc] = { cellId, anchor: [r, col], isAnchor: rr === r && cc === col, colspan, rowspan };
-        }
-      }
-      col += colspan;
+  return spanGrid(table.childIds.length, (r, visit) => {
+    for (const cellId of store.records.get(table.childIds[r]!)?.childIds ?? []) {
+      const rec = store.records.get(cellId);
+      const w = rec?.props.width;
+      visit({ id: cellId, colspan: cellSpan(rec, "colspan", registry), rowspan: cellSpan(rec, "rowspan", registry), width: typeof w === "number" && Number.isFinite(w) ? w : undefined });
     }
-  }
-  const width = grid.reduce((m, row) => Math.max(m, row.length), 0);
-  for (const row of grid) for (let c = 0; c < width; c++) if (row[c] === undefined) row[c] = null;
-  return grid;
+  });
 }
 
 /** Count of DISTINCT anchor cells in `row` (one grid row of `tableGrid`,
@@ -294,6 +273,9 @@ export function buildDeleteRowOps(store: Store, registry: Registry, cellId: stri
     // else: an ordinary (rowspan 1) cell anchored here -- removed along with
     // the row block itself below, nothing extra needed.
   }
+  const gone = new Set<string>();
+  for (const g of grid[targetRow] ?? []) if (g && g.anchor[0] === targetRow && g.rowspan === 1) gone.add(g.cellId);
+  handWidthsOver(grid, columnRange(0, width - 1), gone, new Set(), ops);
   ops.push({ type: "removeBlock", id: rowId });
   const postRowIds = table.childIds.filter((id) => id !== rowId);
   const targetRowId = postRowIds[Math.min(pos.row, postRowIds.length - 1)]!;
@@ -408,7 +390,12 @@ export function buildMergeCellsOps(store: Store, registry: Registry, tableId: st
   const existingLen = contentLength(store.records.get(anchorCellId)?.content);
   ops.push({ type: "replaceContent", id: anchorCellId, from: 0, to: existingLen, inlines: combined });
   for (let i = 1; i < cellIds.length; i++) ops.push({ type: "removeBlock", id: cellIds[i]! });
-  ops.push({ type: "setProps", id: anchorCellId, patch: { colspan: colMax - colMin + 1, rowspan: rowMax - rowMin + 1 } });
+  // Widths in the merged columns move to the cells that stay single-column; a cell that
+  // spans more than one column no longer carries a width.
+  handWidthsOver(grid, columnRange(colMin, colMax), new Set(cellIds.slice(1)), new Set(colMax > colMin ? [anchorCellId] : []), ops);
+  const patch: Record<string, Json | undefined> = { colspan: colMax - colMin + 1, rowspan: rowMax - rowMin + 1 };
+  if (colMax > colMin) patch.width = undefined;
+  ops.push({ type: "setProps", id: anchorCellId, patch });
   const caret: Point = { blockId: anchorCellId, offset: 0 };
   return { ops, selection: { type: "text", anchor: caret, focus: caret } };
 }
@@ -594,6 +581,9 @@ export function buildTablePasteOps(store: Store, registry: Registry, tableId: st
   }
 
   const ops: Op[] = [];
+  const preGrid = tableGrid(store, registry, tableId);
+  const gone = new Set<string>();
+  const spanned = new Set<string>();
   // Grow every existing row out to finalCols, pre-filling a brand-new cell
   // with its share of the pasted grid directly (no separate replaceContent).
   // A covered (null) position is skipped entirely -- no cell there.
@@ -640,15 +630,118 @@ export function buildTablePasteOps(store: Store, registry: Registry, tableId: st
       const cellId = store.records.get(rowId)!.childIds[anchorCol + c]!;
       if (cc === null || cc === undefined) {
         ops.push({ type: "removeBlock", id: cellId });
+        gone.add(cellId);
         continue;
       }
       const existingLen = contentLength(store.records.get(cellId)?.content);
       ops.push({ type: "replaceContent", id: cellId, from: 0, to: existingLen, inlines: cc.content });
-      ops.push({ type: "setProps", id: cellId, patch: { colspan: cc.colspan > 1 ? cc.colspan : undefined, rowspan: cc.rowspan > 1 ? cc.rowspan : undefined } });
+      const patch: Record<string, Json | undefined> = { colspan: cc.colspan > 1 ? cc.colspan : undefined, rowspan: cc.rowspan > 1 ? cc.rowspan : undefined };
+      if (cc.colspan > 1) {
+        patch.width = undefined; // a span no longer carries a column width
+        spanned.add(cellId);
+      }
+      ops.push({ type: "setProps", id: cellId, patch });
     }
   }
+  handWidthsOver(preGrid, columnRange(anchorCol, anchorCol + srcCols - 1), gone, spanned, ops);
 
   const anchor: [number, number] = [anchorRow, anchorCol];
   const focus: [number, number] = [anchorRow + srcRows - 1, anchorCol + srcCols - 1];
   return { ops, selection: { type: "cells", tableId, anchor, focus } };
+}
+
+/** Grid columns from..to inclusive. */
+function columnRange(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
+/** Hands each listed column's width off the cells that are about to go (`gone`: removed) or stop
+ * spanning one column (`spanned`), onto the topmost single-column cell of that column that stays.
+ * Reads the PRE-op `grid`; the ops are appended to `ops` in the same batch. */
+function handWidthsOver(grid: (GridCell | null)[][], cols: number[], gone: ReadonlySet<string>, spanned: ReadonlySet<string>, ops: Op[]): void {
+  for (const c of cols) {
+    const holder = columnWidthHolder(grid, c);
+    if (!holder || (!gone.has(holder.cellId) && !spanned.has(holder.cellId))) continue;
+    const target = singleColumnCells(grid, c).find((g) => !gone.has(g.cellId) && !spanned.has(g.cellId));
+    if (target && holder.width !== undefined) ops.push({ type: "setProps", id: target.cellId, patch: { width: holder.width } });
+  }
+}
+
+// ---- cell background ------------------------------------------------------
+
+/** Sets the palette background (`backgroundColor`, same tokens as block
+ * background) on every cell covered by the rectangle [r1..r2] x [c1..c2].
+ * `"default"` or null clears it. A covered position has no block of its own,
+ * so each distinct anchor gets one setProps op. Null for a token outside
+ * COLOR_PALETTE (stored names only, never hex) or a rectangle outside the grid. */
+export function buildCellBackgroundOps(store: Store, registry: Registry, tableId: string, r1: number, c1: number, r2: number, c2: number, color: string | null): TableOpResult | null {
+  if (color !== null && !(COLOR_PALETTE as readonly string[]).includes(color)) return null;
+  const rowMin = Math.min(r1, r2);
+  const rowMax = Math.max(r1, r2);
+  const colMin = Math.min(c1, c2);
+  const colMax = Math.max(c1, c2);
+  const grid = tableGrid(store, registry, tableId);
+  if (rowMin < 0 || colMin < 0 || rowMax >= grid.length || colMax >= (grid[0]?.length ?? 0)) return null;
+  const value = color === null || color === "default" ? undefined : color;
+  const seen = new Set<string>();
+  const ops: Op[] = [];
+  for (let r = rowMin; r <= rowMax; r++) {
+    for (let c = colMin; c <= colMax; c++) {
+      const g = grid[r]?.[c];
+      if (!g || seen.has(g.cellId)) continue;
+      seen.add(g.cellId);
+      ops.push({ type: "setProps", id: g.cellId, patch: { backgroundColor: value } });
+    }
+  }
+  if (ops.length === 0) return null;
+  return { ops, selection: { type: "cells", tableId, anchor: [rowMin, colMin], focus: [rowMax, colMax] } };
+}
+
+// ---- column width -----------------------------------------------------------
+// Rule: model/column-width.ts. A column's width is the `width` prop of its topmost
+// single-column cell that has one. Setting writes there; structure ops that remove
+// or widen that cell hand the value to the next single-column cell in the same batch.
+
+export const COLUMN_WIDTH_MIN = 48;
+export const COLUMN_WIDTH_MAX = 1200;
+
+/** Clamps a width to [COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX]; null for a non-finite number. */
+export function clampColumnWidth(px: number): number | null {
+  if (typeof px !== "number" || !Number.isFinite(px)) return null;
+  return Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, Math.round(px)));
+}
+
+/** Sets grid column `col`'s width. The cell that already provides it keeps the value; otherwise the
+ * topmost single-column cell of the column does. Any other width in that column is cleared in the
+ * same batch. Null when the column is outside the grid, the value is not a finite number, or the
+ * column has no single-column cell at all (no handle, so nothing to set). */
+export function buildColumnWidthOps(store: Store, registry: Registry, tableId: string, col: number, px: number): TableOpResult | null {
+  const value = clampColumnWidth(px);
+  if (value === null) return null;
+  const grid = tableGrid(store, registry, tableId);
+  const holder = columnWidthHolder(grid, col) ?? singleColumnCells(grid, col)[0];
+  if (!holder) return null;
+  const ops: Op[] = [{ type: "setProps", id: holder.cellId, patch: { width: value } }];
+  const others = new Set<string>();
+  for (const row of grid) {
+    const g = row[col];
+    if (g && g.cellId !== holder.cellId && g.width !== undefined) others.add(g.cellId);
+  }
+  for (const id of others) ops.push({ type: "setProps", id, patch: { width: undefined } });
+  const caret: Point = { blockId: holder.cellId, offset: 0 };
+  return { ops, selection: { type: "text", anchor: caret, focus: caret } };
+}
+
+/** Clears every `width` in the table in one op batch; null when none is set. */
+export function buildResetColumnWidthsOps(store: Store, _registry: Registry, tableId: string): TableOpResult | null {
+  const table = store.records.get(tableId);
+  if (!table) return null;
+  const ops: Op[] = [];
+  for (const rowId of table.childIds) {
+    for (const cellId of store.records.get(rowId)?.childIds ?? []) {
+      if (store.records.get(cellId)?.props.width !== undefined) ops.push({ type: "setProps", id: cellId, patch: { width: undefined } });
+    }
+  }
+  if (ops.length === 0) return null;
+  return { ops, selection: null };
 }
