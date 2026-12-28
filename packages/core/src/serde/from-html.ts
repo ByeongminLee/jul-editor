@@ -82,6 +82,27 @@ const DROP_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "SVG"
 // blockquote content-vs-children split, see splitOwnAndChildren).
 const BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "BLOCKQUOTE", "PRE", "HR", "TABLE"]);
 
+/** Extracts clipboard text without invoking rich block or upload handlers. */
+export function plainTextFromHTML(html: string, parser?: DOMParserLike): string {
+  const body = resolveParser(parser).parseFromString(html, "text/html").body;
+  let text = "";
+  function read(node: ChildNode) {
+    if (isTextNode(node)) {
+      text += node.textContent ?? "";
+      return;
+    }
+    if (!isElementNode(node) || DROP_TAGS.has(node.tagName)) return;
+    if (node.tagName === "BR") text += "\n";
+    const block = BLOCK_TAGS.has(node.tagName) || node.tagName === "DIV" || node.tagName === "TR";
+    if (block && text && !text.endsWith("\n")) text += "\n";
+    node.childNodes.forEach(read);
+    if ((node.tagName === "TD" || node.tagName === "TH") && node.nextElementSibling) text += "\t";
+    if (block && !text.endsWith("\n")) text += "\n";
+  }
+  body.childNodes.forEach(read);
+  return text.replace(/\n$/, "");
+}
+
 // Collapses runs of ASCII whitespace to one space, like a browser's
 // text layout does for non-`<pre>` text. Doesn't model the full CSS
 // whitespace algorithm (e.g. whitespace-only text nodes right at a block

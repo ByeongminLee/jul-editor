@@ -3,11 +3,13 @@
 // itself stays history-free so a caller that doesn't want
 // undo/redo can still use createView directly.
 
+import type { PasteUrlInterceptor } from "./embed-paste.js";
 import { attachBuiltinKeymaps } from "./builtins-keymap.js";
-import { getProp, normalizeDoc } from "../model/canonical.js";
+import { getProp, normalizeDoc, normalizeMarks, type TextAlign } from "../model/canonical.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Doc, Json, Mark } from "../model/types.js";
-import { blockTypeTargets } from "../store/edits.js";
+import { normalizeLinkHref, sanitizeUrl } from "../model/url.js";
+import { blockTypeTargets, cellSelectionIds, markRanges } from "../store/edits.js";
 import { createHistory } from "../store/history.js";
 import { fromDoc, toDoc } from "../store/store.js";
 import { blockRect } from "./row-rect.js";
@@ -22,7 +24,7 @@ import type { InputRuleEntry } from "./input-rules.js";
 import { buildDefaultKeymap } from "./keymap.js";
 import { structuralMove } from "./structural-move.js";
 import type { Keymap, KeymapEntry } from "./keymap.js";
-import { activeMarks, canApplyMarks, createMarksRef, textSelectionBlockIds, toggleMarkOrStore } from "./marks.js";
+import { activeMarks, canApplyMarks, consumeInsertMarks, createMarksRef, insertLinkedText, insertMarksAt, linkAt, replaceMarks, textSelectionBlockIds, toggleMarkOrStore } from "./marks.js";
 import { getCaretRect, getSelectionRect } from "./selection.js";
 import { createSuggestionController } from "./suggestion.js";
 import type { SuggestionConfig, SuggestionHandle } from "./suggestion.js";
@@ -130,6 +132,14 @@ export interface Editor {
     undo(): void;
     redo(): void;
     toggleMark(markType: string, attrs?: Record<string, Json>): void;
+    /** Replaces a mark of the same kind in the selection or stored marks. */
+    setMark(mark: Mark): void;
+    /** Removes the given kinds from the selection or stored marks. */
+    unsetMark(types: string | readonly string[]): void;
+    /** Aligns selected text blocks or cells. Left clears the property. */
+    setTextAlign(align: TextAlign): void;
+    /** Links a selection, edits the current link or inserts a new one. */
+    setLink(href: string, text?: string): void;
     setBlockType(blockType: string, props?: Record<string, Json>): void;
     insertBlock(block: Block): void;
     indent(): void;
@@ -179,6 +189,10 @@ export interface Editor {
   registerKeymap(keymap: Keymap, opts?: { priority?: number }): () => void;
   registerInputRule(rule: InputRuleEntry): () => void;
   registerSuggestion(config: SuggestionConfig): SuggestionHandle;
+  /** Types a trigger at the caret and reports whether a suggestion opened. */
+  openSuggestion(char: string): boolean;
+  /** Handles bare URLs in this editor before global interceptors. */
+  registerPasteUrlInterceptor(fn: PasteUrlInterceptor): () => void;
   use(plugin: EditorPlugin): () => void;
   getActiveMarks(): Mark[];
   /** False when a mark command has nothing to format: no selection, a block selection, or a selection
@@ -372,7 +386,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
     return result;
   }
 
-  function commitAndSync(build: (tx: Transaction) => Transaction, opts?: { mergeable?: boolean }): TransactionResult {
+  function commitAndSync(build: (tx: Transaction) => Transaction, opts?: { mergeable?: boolean; typedChar?: string }): TransactionResult {
     // a programmatic command (a toolbar button's click handler
     // calling `commands.*`/`update` directly) never fires a beforeinput/
     // keydown of its own, so it would otherwise bypass the pending-
@@ -385,7 +399,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
     // DOM) re-evaluates every open slash/mention suggestion after each
     // commit -- a programmatic commitAndSync (toolbar buttons, `editor.update`)
     // bypasses that wrapper entirely, so it needs the same re-evaluation here.
-    extensions.suggestions.notifyTextChange();
+    extensions.suggestions.notifyTextChange(opts?.typedChar);
     return result;
   }
 
@@ -408,6 +422,32 @@ export function createEditor(options: CreateEditorOptions): Editor {
     if (inCommit) return; // the commit's own emit already notifies every listener
     for (const listener of marksListeners) listener(current);
   });
+
+  function currentCaret() {
+    const sel = view.getState().selection;
+    return sel?.type === "text" && sel.anchor.blockId === sel.focus.blockId && sel.anchor.offset === sel.focus.offset ? sel.anchor : null;
+  }
+
+  function changeMarks(types: readonly string[], input?: Mark): void {
+    const mark = input && normalizeMarks([input], registry)?.[0];
+    if (readOnly || !types.length || (input && (!mark || !registry.isKnownMark(mark.type)))) return;
+    view.flushPendingComposition();
+    const { selection: sel, store } = view.getState();
+    if (!sel) return;
+    const ranges = markRanges(store, sel, registry);
+    if (!ranges.length) return;
+    const caret = currentCaret();
+    if (caret) {
+      const next = insertMarksAt(state, marksRef, caret, registry).filter((m) => !types.includes(m.type));
+      if (mark) next.push(mark);
+      marksRef.stored = next;
+      return;
+    }
+    commitAndSync((tx) => {
+      for (const range of ranges) replaceMarks(tx, store, range, types, mark);
+      return tx;
+    });
+  }
 
   const commands: Editor["commands"] = {
     undo() {
@@ -433,6 +473,39 @@ export function createEditor(options: CreateEditorOptions): Editor {
       // Collapsed selection: no range to flip yet -- records a stored mark
       // instead, applied to the next actually-typed text.
       toggleMarkOrStore(view.getState(), marksRef, commitAndSync, markType, attrs, registry);
+    },
+    setMark(mark) {
+      changeMarks([mark.type], mark);
+    },
+    unsetMark(types) {
+      changeMarks(typeof types === "string" ? [types] : types);
+    },
+    setTextAlign(align) {
+      if (readOnly) return;
+      view.flushPendingComposition();
+      const { selection: sel, store } = view.getState();
+      if (!sel) return;
+      const ids = sel.type === "cells" ? cellSelectionIds(store, registry, sel)
+        : blockTypeTargets(store, registry, sel.type === "text" ? textSelectionBlockIds(store, sel) : sel.ids);
+      const textAlign = align === "left" ? undefined : align;
+      commitAndSync((tx) => {
+        for (const id of ids) if (store.records.get(id)?.props.textAlign !== textAlign) tx.setProps(id, { textAlign });
+        return tx;
+      });
+    },
+    setLink(href, text) {
+      if (readOnly) return;
+      const safe = sanitizeUrl(normalizeLinkHref(href), "link");
+      if (!safe) return;
+      view.flushPendingComposition();
+      const mark = { type: "link", attrs: { href: safe } };
+      const at = currentCaret();
+      if (!at) return commands.setMark(mark);
+      if (!canApplyMarks(state, registry)) return;
+      const { store } = state;
+      const span = linkAt(store.records.get(at.blockId)?.content ?? [], at.offset);
+      if (span) commitAndSync((tx) => replaceMarks(tx, store, { blockId: at.blockId, ...span }, ["link"], mark));
+      else insertLinkedText(commitAndSync, marksRef, at, safe, text ?? href);
     },
     setBlockType(blockType, props) {
       const state = view.getState();
@@ -708,7 +781,8 @@ export function createEditor(options: CreateEditorOptions): Editor {
   const inputRules: InputRuleEntry[] = [];
   const onLinkRequest = options.onLinkRequest ?? (async (currentHref) => (typeof window === "undefined" ? null : window.prompt("Link URL", currentHref ?? "")));
   const suggestions = createSuggestionController({ getState: () => view.getState(), dispatch: commitAndSync, getCaretRect, registry, root: element });
-  const extensions: Extensions = { keymaps, inputRules, suggestions, marksRef, onLinkRequest, mergeIntent };
+  const pasteUrlInterceptors = new Set<PasteUrlInterceptor>();
+  const extensions: Extensions = { pasteUrlInterceptors, keymaps, inputRules, suggestions, marksRef, onLinkRequest, mergeIntent };
 
   function registerKeymap(keymap: Keymap, opts?: { priority?: number }): () => void {
     const entry: KeymapEntry = { keymap, priority: opts?.priority ?? 0 };
@@ -857,6 +931,20 @@ export function createEditor(options: CreateEditorOptions): Editor {
     commands,
     registerKeymap,
     registerInputRule,
+    openSuggestion(char) {
+      if (readOnly || char.length !== 1) return false;
+      view.flushPendingComposition();
+      const at = currentCaret();
+      if (!at || suggestions.anyOpen() || !canApplyMarks(state, registry) || view.isComposing(at.blockId)) return false;
+      const caret = { blockId: at.blockId, offset: at.offset + char.length };
+      const marks = consumeInsertMarks(state, marksRef, at, registry);
+      commitAndSync((tx) => tx.insertText(at, char, marks).setSelection({ type: "text", anchor: caret, focus: caret }), { typedChar: char });
+      return suggestions.anyOpen();
+    },
+    registerPasteUrlInterceptor(fn) {
+      pasteUrlInterceptors.add(fn);
+      return () => { pasteUrlInterceptors.delete(fn); };
+    },
     registerSuggestion: (config) => suggestions.register(config),
     use,
     getActiveMarks: getActiveMarksCached,
@@ -907,6 +995,7 @@ export function createEditor(options: CreateEditorOptions): Editor {
       return () => highlightController.setHighlighter(null);
     },
     destroy() {
+      pasteUrlInterceptors.clear();
       highlightController.destroy();
       suggestions.destroy();
       view.destroy();

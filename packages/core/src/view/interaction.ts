@@ -22,6 +22,7 @@ import type { MarksRef } from "./marks.js";
 import { isVoidSpec } from "./render.js";
 import type { BlockEls } from "./render.js";
 import { domFromPoint, pointFromDOM, promoteSelection, readDOMSelection, safeVoidSelection } from "./selection.js";
+import type { PasteUrlInterceptor } from "./embed-paste.js";
 import type { SuggestionController } from "./suggestion.js";
 
 /** Extension-point state, owned by createEditor and shared with this
@@ -31,6 +32,7 @@ export interface Extensions {
   keymaps: KeymapEntry[];
   inputRules: InputRuleEntry[];
   suggestions: SuggestionController;
+  pasteUrlInterceptors?: ReadonlySet<PasteUrlInterceptor>;
   marksRef: MarksRef;
   onLinkRequest: (currentHref: string | null) => Promise<string | null>;
   /** a one-shot signal this interaction layer sets to `true` immediately

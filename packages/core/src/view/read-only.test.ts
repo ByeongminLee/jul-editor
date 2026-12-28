@@ -181,3 +181,20 @@ describe("read-only view: remote changes and switching", () => {
     editor.destroy();
   });
 });
+
+it("ignores format and suggestion commands while locked", () => {
+  const { editor } = setup();
+  caretAt(editor, 0);
+  editor.commands.toggleMark("bold");
+  editor.setReadOnly(true);
+  const before = editor.getDoc();
+  editor.commands.setMark({ type: "italic" });
+  editor.commands.unsetMark("bold");
+  editor.commands.setTextAlign("center");
+  editor.commands.setLink("https://example.org");
+  editor.registerSuggestion({ char: "@", onUpdate: vi.fn() });
+  expect(editor.openSuggestion("@")).toBe(false);
+  expect(editor.getActiveMarks()).toEqual([{ type: "bold" }]);
+  expect(editor.getDoc()).toEqual(before);
+  editor.destroy();
+});

@@ -6,9 +6,8 @@ import type { Registry } from "../model/schema.js";
 import { cellGridPosition, cellIdAt } from "../store/table.js";
 import { nearestIsolatingAncestor, siblingsOf, spannedTopBlocks } from "../store/store.js";
 import type { Point, Selection as StoreSelection, Store } from "../store/types.js";
-import { BLOCK_ATTR, CELL_SELECTED_ATTR, CONTENT_ATTR, ID_ATTR, LABEL_ATTR, MENTION_ATTR, SELECTED_ATTR, VOID_ATTR, WIDGET_ATTR, closestBlockId, closestContentEl, findContentEl } from "./dom.js";
+import { BLOCK_ATTR, CELL_SELECTED_ATTR, CONTENT_ATTR, ID_ATTR, MENTION_ATTR, MENTION_SHOWN_ATTR, SELECTED_ATTR, VOID_ATTR, WIDGET_ATTR, closestBlockId, closestContentEl, findContentEl } from "./dom.js";
 import type { BlockEls } from "./render.js";
-import { displayMention } from "./inline-dom.js";
 
 function measureNode(n: Node): number {
   if (n.nodeType === Node.TEXT_NODE) return n.nodeValue?.length ?? 0;
@@ -28,6 +27,10 @@ function measureBefore(contentEl: HTMLElement, targetNode: Node, targetOffset: n
   let total = 0;
   let result: number | null = null;
   function walk(n: Node): boolean {
+    if (n === targetNode && n.nodeType === Node.ELEMENT_NODE && (n as Element).hasAttribute(MENTION_ATTR)) {
+      result = total + (targetOffset > 0 ? 1 : 0);
+      return true;
+    }
     if (n === targetNode) {
       if (n.nodeType === Node.TEXT_NODE) {
         result = total + targetOffset;
@@ -48,7 +51,7 @@ function measureBefore(contentEl: HTMLElement, targetNode: Node, targetOffset: n
     if (el.hasAttribute(MENTION_ATTR)) {
       if (el.contains(targetNode)) {
         const atStart = targetOffset === 0 && targetNode === el.firstChild;
-        const label = displayMention({ type: "mention", attrs: { kind: el.getAttribute("data-mention-kind") ?? "", id: "", label: el.getAttribute(LABEL_ATTR) ?? "" } });
+        const label = el.getAttribute(MENTION_SHOWN_ATTR) ?? el.textContent ?? "";
         const appended = targetNode === el.firstChild && targetNode.nodeType === Node.TEXT_NODE && (targetNode.nodeValue ?? "").startsWith(label)
           ? Math.max(0, targetOffset - label.length) : 0;
         result = total + (atStart ? 0 : 1 + appended);
@@ -67,11 +70,13 @@ function measureBefore(contentEl: HTMLElement, targetNode: Node, targetOffset: n
 }
 
 export function pointFromDOM(root: HTMLElement, node: Node, offset: number): Point | null {
+  if (!root.contains(node)) return null;
   // A boundary on a text block's own wrapper (a click on an empty block's padding can leave the caret
   // at (wrapper, 0)) maps to the edge of that block's content div next to it.
-  if (node instanceof HTMLElement && node.hasAttribute(BLOCK_ATTR) && root.contains(node)) {
-    const content = node.querySelector<HTMLElement>(`:scope > [${CONTENT_ATTR}]`);
-    const blockId = node.getAttribute(ID_ATTR);
+  if (node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute(BLOCK_ATTR)) {
+    const wrapper = node as HTMLElement;
+    const content = wrapper.querySelector<HTMLElement>(`:scope > [${CONTENT_ATTR}]`);
+    const blockId = wrapper.getAttribute(ID_ATTR);
     if (!content || !blockId) return null;
     const index = Array.prototype.indexOf.call(node.childNodes, content) as number;
     if (offset <= index) return { blockId, offset: 0 };
@@ -164,7 +169,7 @@ function isVisibleVoid(el: HTMLElement, root: HTMLElement): boolean {
  * (e.g. selection is outside the editor, or entirely inside a void block). Returns a 'text'
  * selection, or (only with `options.store`) a 'block' selection when one end reaches a void. */
 export function readDOMSelection(root: HTMLElement, options: ReadDOMSelectionOptions = {}): StoreSelection | null {
-  const sel = window.getSelection();
+  const sel = root.ownerDocument.getSelection();
   if (!sel || sel.rangeCount === 0 || !sel.anchorNode || !sel.focusNode) return null;
   const { store } = options;
   let anchor = pointFromDOM(root, sel.anchorNode, sel.anchorOffset);
@@ -229,7 +234,7 @@ function enclosingVoidWrapper(root: HTMLElement, node: Node): HTMLElement | null
  * position before/after the boundary. Null when nothing resolves. */
 function resolveDanglingEnd(root: HTMLElement, node: Node, offset: number, other: Point, store: Store | undefined): { point: Point } | { voidId: string } | null {
   if (!root.contains(node)) return null;
-  const at = document.createRange();
+  const at = root.ownerDocument.createRange();
   try {
     at.setStart(node, offset);
   } catch {
@@ -305,7 +310,7 @@ function pointEq(a: Point, b: Point): boolean {
  * actually wrote. */
 export function writeDOMSelection(root: HTMLElement, selection: StoreSelection | null, beforeWrite?: () => void): boolean {
   if (!selection || selection.type !== "text") return false;
-  const domSel = window.getSelection();
+  const domSel = root.ownerDocument.getSelection();
   if (!domSel) return false;
 
   // after our own text patch (render.ts's sameShape in-place

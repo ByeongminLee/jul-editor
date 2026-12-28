@@ -45,7 +45,7 @@ export { currentBlockInputRules, runInputRules } from "./input-rules.js";
 export type { InputRuleCtx, InputRuleEntry } from "./input-rules.js";
 export { createSuggestionController } from "./suggestion.js";
 export type { SuggestionConfig, SuggestionController, SuggestionHandle, SuggestionOpenContext, SuggestionRange, SuggestionState } from "./suggestion.js";
-export { activeMarks, consumeInsertMarks, createMarksRef, marksAtPoint, textSelectionBlockIds, toggleMarkOrStore } from "./marks.js";
+export { activeMarks, consumeInsertMarks, createMarksRef, linkAt, marksAtPoint, textSelectionBlockIds, toggleMarkOrStore } from "./marks.js";
 export type { MarksRef } from "./marks.js";
 export { createEditor } from "./editor.js";
 export type { CreateEditorOptions, Editor } from "./editor.js";
@@ -315,6 +315,7 @@ export function createView(options: CreateViewOptions): View {
     createFileBlock: options.createFileBlock,
     rehostExternalImages: options.rehostExternalImages,
     marksRef: extensions.marksRef,
+    pasteUrlInterceptors: extensions.pasteUrlInterceptors,
   });
 
   return {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import { fromDoc } from "../store/store.js";
 import { doc } from "../store/test-helpers.js";
@@ -145,6 +145,27 @@ describe("createHighlightController", () => {
 
     beforeAll(() => {
       named = installFakeHighlightApi();
+    });
+
+    it("recovers after synchronous and asynchronous highlight failures", async () => {
+      const store = fromDoc(twoCodeBlocksDoc(), coreRegistry);
+      const controller = createHighlightController({ root, registry: coreRegistry, getState: () => ({ store, selection: null }), isComposing: () => false });
+      vi.useFakeTimers();
+      try {
+        let calls = 0;
+        controller.setHighlighter({ highlight() {
+          if (++calls === 1) throw new Error("sync");
+          if (calls === 2) return Promise.reject(new Error("async"));
+          return [{ from: 0, to: 3, token: "keyword" }];
+        } });
+        await vi.runAllTimersAsync();
+        controller.onCommit(new Set(["c1"]));
+        await vi.runAllTimersAsync();
+        expect(named.get("jul-editor-keyword")?.size).toBe(1);
+      } finally {
+        controller.destroy();
+        vi.useRealTimers();
+      }
     });
 
     it("registers ranges under fixed `jul-editor-<token>` highlight names, mapped onto the block's own content div", async () => {

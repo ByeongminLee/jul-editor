@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import type { MentionInline } from "../model/types.js";
-import { encodeClipboard } from "../clipboard/index.js";
+import { encodeClipboard, withResolvedMentionLabels } from "../index.js";
+import { toHTML, toText } from "../serde/index.js";
 import { buildContentDOM, displayMention, readContentFromDOM } from "./inline-dom.js";
 import { invalidateMentions, mentionShownText, onMentionDisplayChange, registerMentionResolver, setMentionDisplayTexts, type MentionDisplayState } from "./mention-display.js";
 
@@ -122,4 +123,61 @@ describe("host-resolved mention display", () => {
   it("keeps non-mention inlines unchanged and never reads the stored label for copy when resolved text is neutral", () => {
     expect(displayMention(mention("date", "d", "2026-12-24"))).toBe("2026-12-24");
   });
+});
+
+it("drops stale labels in all copy formats on resolver changes", async () => {
+  const doc = { version: 1, blocks: [{ id: "p", type: "paragraph", props: {}, content: [mention("person", "1", "stored")] }] };
+  const copy = () => Object.values(encodeClipboard(doc));
+  const first = () => ({ status: "ok" as const, label: "June" });
+  registerMentionResolver("person", first);
+  copy();
+  await tick();
+  registerMentionResolver("person", first);
+  for (const value of copy()) expect(value).toContain("June");
+  registerMentionResolver("person", () => ({ status: "ok", label: "July" }));
+  for (const value of copy()) expect(value).not.toContain("June");
+  await tick();
+  for (const value of copy()) expect(value).toContain("July");
+  registerMentionResolver("person", () => ({ status: "noAccess" }));
+  for (const value of copy()) expect(value).not.toContain("July");
+  await tick();
+  for (const value of copy()) expect(value).toContain("No access");
+});
+
+it("ignores late answers after resolver removal", async () => {
+  let finish!: (s: MentionDisplayState) => void;
+  registerMentionResolver("person", () => new Promise<MentionDisplayState>((resolve) => { finish = resolve; }));
+  const shown = () => mentionShownText("person", "1", "stored");
+  shown();
+  await tick();
+  registerMentionResolver("person");
+  expect(shown()).toBe("stored");
+  finish({ status: "ok", label: "old" });
+  await tick();
+  registerMentionResolver("person", () => ({ status: "deleted" }));
+  expect(shown()).toBe("…");
+  await tick();
+  expect(shown()).toBe("Deleted");
+});
+
+it("resolves nested table labels without changing the document", async () => {
+  registerMentionResolver("person", ({ id }) => id === "a" ? { status: "ok", label: "May" } : { status: id === "b" ? "deleted" : "noAccess" });
+  const cells = ["a", "b", "c"].map((id) => ({ id, type: "tableCell", props: {}, content: [mention("person", id, "April")] }));
+  const row = { id: "r", type: "tableRow", props: {}, children: cells };
+  const doc = { version: 1, blocks: [{ id: "t", type: "table", props: {}, children: [row] }] };
+  withResolvedMentionLabels(doc);
+  await tick();
+  const resolved = withResolvedMentionLabels(doc);
+  expect(toText(resolved)).toBe("@May\t@Deleted\t@No access");
+  expect(toHTML(resolved)).not.toContain("April");
+  expect(toText(doc)).toBe("@April\t@April\t@April");
+});
+
+it("skips queued lookups for a removed resolver", async () => {
+  const old = vi.fn(() => ({ status: "noAccess" as const }));
+  registerMentionResolver("person", old);
+  mentionShownText("person", "1", "stored");
+  registerMentionResolver("person");
+  await tick();
+  expect(old).not.toHaveBeenCalled();
 });

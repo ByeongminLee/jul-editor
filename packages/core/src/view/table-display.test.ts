@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import { columnWidths } from "../model/column-width.js";
 import { fromDoc } from "../store/store.js";
+import { canMergeCells } from "../index.js";
 import { buildAddRowOps, tableGrid } from "../store/table.js";
 import type { Block, Doc } from "../model/types.js";
 import { createEditor } from "./editor.js";
@@ -340,4 +341,41 @@ describe("grid placement values", () => {
     expect(placed(element).rows).toEqual(["1", "2", "3", "4", "5"]);
     expect(placed(element).cells.h0).toBe("1/1/1");
   });
+});
+
+it("tabs past covered rows in both directions", () => {
+  const { editor, element } = setup(tableDoc());
+  const tab = (shiftKey = false) => element.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+  editor.update((tx) => tx.mergeCells("t1", 1, 0, 2, 1));
+  tab();
+  expect(editor.getState().selection).toMatchObject({ anchor: { blockId: "a3", offset: 2 } });
+  tab(true);
+  expect(editor.getState().selection).toMatchObject({ anchor: { blockId: "a1" } });
+  editor.destroy();
+});
+
+it("appends the full grid width after a merged last cell", () => {
+  const { editor, element } = setup(tableDoc());
+  editor.update((tx) => tx.mergeCells("t1", 3, 0, 3, 1));
+  const before = editor.getDoc();
+  element.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  const added = editor.getDoc().blocks[0]!.children![4]!;
+  expect(added.children).toHaveLength(2);
+  expect(editor.getState().selection).toMatchObject({ anchor: { blockId: added.children![0]!.id, offset: 0 } });
+  editor.commands.undo();
+  expect(editor.getDoc()).toEqual(before);
+  editor.destroy();
+});
+
+it("allows merging only complete rectangles of multiple cells", () => {
+  const { editor } = setup(tableDoc());
+  const can = (anchor: [number, number], focus: [number, number]) =>
+    canMergeCells(editor.getState().store, coreRegistry, { type: "cells", tableId: "t1", anchor, focus });
+  expect(can([1, 0], [1, 0])).toBe(false);
+  expect(can([2, 0], [1, 0])).toBe(true);
+  editor.update((tx) => tx.mergeCells("t1", 1, 0, 2, 0));
+  expect(can([1, 0], [2, 0])).toBe(false);
+  expect(can([2, 0], [2, 1])).toBe(false);
+  expect(can([1, 0], [2, 1])).toBe(true);
+  editor.destroy();
 });

@@ -5,18 +5,18 @@
 
 import { decodeClipboard } from "../clipboard";
 import type { PendingUpload } from "../clipboard";
-import { isText } from "../model/canonical.js";
+import { normalizeDoc } from "../model/canonical.js";
 import { newId } from "../model/id.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Doc } from "../model/types.js";
 import { sanitizeUrl } from "../model/url.js";
-import { contentLength, sliceContent, siblingsOf } from "../store/store.js";
+import { contentLength, siblingsOf } from "../store/store.js";
 import type { Transaction, TransactionResult } from "../store/transaction.js";
 import type { EditorState, Selection } from "../store/types.js";
 import { BLOCK_ATTR, ID_ATTR, closestBlockId, isInsideVoidEvent } from "./dom.js";
-import { tryEmbedPaste } from "./embed-paste.js";
+import { tryEmbedPaste, type PasteUrlInterceptor } from "./embed-paste.js";
 import { trimAutolinkTrailing } from "./input-rules.js";
-import type { MarksRef } from "./marks.js";
+import { insertLinkedText, replaceMarks, type MarksRef } from "./marks.js";
 import { pointFromDOM, promoteSelection, readDOMSelection } from "./selection.js";
 import { createUploadRegistry, dataUrlToFile, performUpload } from "./upload.js";
 import type { UploadFn, UploadRegistry, PendingUploadInfo } from "./upload.js";
@@ -45,6 +45,23 @@ export interface ClipboardDeps {
    * immediately after isn't swallowed into the link (same non-inclusive
    * convention as inputRules.ts's own inline `code`/autolink rules). */
   marksRef: MarksRef;
+  pasteUrlInterceptors?: ReadonlySet<PasteUrlInterceptor>;
+}
+
+/** Plain lines as a table (tabs separate cells), so a plain paste fills the selected cells instead of clearing them. */
+function asTable(doc: Doc, registry: Registry): Doc {
+  const rows = doc.blocks.map((line): Block => ({
+    id: newId(),
+    type: "tableRow",
+    props: {},
+    children: (line.content ?? []).map((i) => ("text" in i ? String(i.text) : "")).join("").split("\t").map((text) => ({
+      id: newId(),
+      type: "tableCell",
+      props: {},
+      content: text ? [{ type: "text", text }] : [],
+    })),
+  }));
+  return normalizeDoc({ ...doc, blocks: [{ id: newId(), type: "table", props: {}, children: rows }] }, registry);
 }
 
 export interface ClipboardHandle {
@@ -281,29 +298,14 @@ export function attachClipboard(deps: ClipboardDeps): ClipboardHandle {
     const href = sanitizeUrl(/^www\./i.test(text) ? `https://${text}` : text, "link");
     if (href === null) return false;
     if (sel.type === "text" && sel.anchor.blockId === sel.focus.blockId && sel.anchor.offset === sel.focus.offset) {
-      const at = sel.anchor;
-      const caret = { blockId: at.blockId, offset: at.offset + text.length };
-      runDispatch((tx) => tx.insertText(at, text, [{ type: "link", attrs: { href } }]).setSelection({ type: "text", anchor: caret, focus: caret }));
-      // `link` is non-inclusive -- text typed right after the pasted
-      // autolink must not inherit it (marksAtPoint's default "inherit the
-      // preceding run" convention only suits inclusive marks like bold).
-      marksRef.stored = [];
+      insertLinkedText(runDispatch, marksRef, sel.anchor, href, text);
       return true;
     }
     if (sel.type === "text" && sel.anchor.blockId === sel.focus.blockId) {
-      // force-SET the link mark across the selection's overlapped runs
-      // instead of `tx.toggleMark` -- toggling by mark TYPE only would just
-      // REMOVE the link from an already-fully-linked selection instead of
-      // updating its href (same fix shape as packages/react's useLinkEditor
-      // setLinkMark).
       const blockId = sel.anchor.blockId;
       const from = Math.min(sel.anchor.offset, sel.focus.offset);
       const to = Math.max(sel.anchor.offset, sel.focus.offset);
-      const content = getState().store.records.get(blockId)?.content ?? [];
-      const next = sliceContent(content, from, to).map((inl) =>
-        isText(inl) ? { ...inl, marks: [...(inl.marks ?? []).filter((m) => m.type !== "link"), { type: "link", attrs: { href } }] } : inl,
-      );
-      runDispatch((tx) => tx.replaceContent(blockId, from, to, next));
+      runDispatch((tx) => replaceMarks(tx, getState().store, { blockId, from, to }, ["link"], { type: "link", attrs: { href } }));
       return true;
     }
     return false;
@@ -346,10 +348,10 @@ export function attachClipboard(deps: ClipboardDeps): ClipboardHandle {
     const plain = shiftPaste;
     shiftPaste = false;
     // shift-paste skips embed/autolink/markdown/html conversion alike.
-    if (!plain && tryEmbedPaste(e.clipboardData?.getData("text/plain") ?? "", sel, getState, runDispatch)) return;
+    if (!plain && tryEmbedPaste(e.clipboardData?.getData("text/plain") ?? "", sel, getState, runDispatch, deps.pasteUrlInterceptors)) return;
     if (!plain && tryAutolinkPaste(e, sel)) return;
     const { doc, pendingUploads, files } = decodeClipboard(e.clipboardData ?? { getData: () => "" }, { registry, plain });
-    insertFragmentAndUploads({ at: sel }, doc, pendingUploads, files);
+    insertFragmentAndUploads({ at: sel }, plain && sel.type === "cells" ? asTable(doc, registry) : doc, pendingUploads, files);
   }
 
   /** Resolves a drop's client (x, y) to either a model Point (dropped right

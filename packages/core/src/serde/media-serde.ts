@@ -37,7 +37,8 @@ function mdTitle(ctx: { escapeText(s: string): string }, s: string): string {
 
 image.toMarkdown = (block, ctx) => {
   const alt = String(getProp(block, "alt", ctx.registry) ?? "");
-  const src = String(getProp(block, "src", ctx.registry) ?? "");
+  const src = sanitizeImageSource(String(getProp(block, "src", ctx.registry) ?? ""));
+  if (src === null) ctx.lossy("unsafe-url");
   const caption = String(getProp(block, "caption", ctx.registry) ?? "");
   const assetId = block.props.assetId;
   const width = block.props.width;
@@ -46,7 +47,7 @@ image.toMarkdown = (block, ctx) => {
   // (the title, below), so it's deliberately NOT included in this check.
   if ((typeof assetId === "string" && assetId) || (width !== undefined && width !== null) || align !== "center") ctx.lossy("image-meta");
   const title = caption ? ` "${mdTitle(ctx, caption)}"` : "";
-  return `![${ctx.escapeText(alt)}](${ctx.escapeAttr(src)}${title})`;
+  return `![${ctx.escapeText(alt)}](${ctx.escapeAttr(src ?? "")}${title})`;
 };
 image.toHTML = (block, ctx) => {
   const alt = String(getProp(block, "alt", ctx.registry) ?? "");
@@ -94,8 +95,12 @@ const EMBED_SANDBOX = "allow-scripts allow-same-origin allow-presentation allow-
 
 embed.toMarkdown = (block, ctx) => {
   const provider = String(getProp(block, "provider", ctx.registry) ?? "link") as EmbedProvider;
-  const url = String(getProp(block, "url", ctx.registry) ?? "");
+  const url = ctx.sanitizeUrl(String(getProp(block, "url", ctx.registry) ?? ""), "link");
   const title = String(getProp(block, "title", ctx.registry) ?? "");
+  if (url === null) {
+    ctx.lossy("unsafe-url");
+    return ctx.escapeText(title);
+  }
   // youtube/vimeo round-trip losslessly (from-markdown.ts's paragraph-of-one-
   // link intercept re-derives provider+id from the same href via
   // parseEmbedUrl); x/link don't (that intercept only accepts youtube/vimeo,

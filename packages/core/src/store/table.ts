@@ -347,16 +347,7 @@ export function buildToggleHeaderRowOps(store: Store, registry: Registry, tableI
 
 // ---- merge / split cells ---------------------------------------------
 
-/** Merges the rectangle [r1..r2] x [c1..c2] (inclusive, grid coordinates) of
- * `tableId` into one cell. Rejects (null) a non-rectangular selection: every
- * cell touched by the rectangle must be FULLY contained within it (no cell
- * partially inside/outside), and a single already-merged cell exactly
- * filling the rectangle (nothing left to merge) is also rejected. Content is
- * concatenated as separate lines (a literal '\n' inline between each
- * surviving cell's own content, in reading order); the top-left cell keeps
- * its id (and so its content lands first). One TableOpResult -> one dispatch
- * -> one history entry. */
-export function buildMergeCellsOps(store: Store, registry: Registry, tableId: string, r1: number, c1: number, r2: number, c2: number): TableOpResult | null {
+function mergeRectangle(store: Store, registry: Registry, tableId: string, r1: number, c1: number, r2: number, c2: number) {
   const rowMin = Math.min(r1, r2);
   const rowMax = Math.max(r1, r2);
   const colMin = Math.min(c1, c2);
@@ -380,6 +371,27 @@ export function buildMergeCellsOps(store: Store, registry: Registry, tableId: st
   }
   if (cellIds.length < 2) return null; // nothing to merge
 
+  return { grid, cellIds, rowMin, rowMax, colMin, colMax };
+}
+
+/** Whether the selection contains at least two whole cells in one rectangle. */
+export function canMergeCells(store: Store, registry: Registry, selection: Selection): boolean {
+  return selection.type === "cells" && mergeRectangle(store, registry, selection.tableId, ...selection.anchor, ...selection.focus) !== null;
+}
+
+/** Merges the rectangle [r1..r2] x [c1..c2] (inclusive, grid coordinates) of
+ * `tableId` into one cell. Rejects (null) a non-rectangular selection: every
+ * cell touched by the rectangle must be FULLY contained within it (no cell
+ * partially inside/outside), and a single already-merged cell exactly
+ * filling the rectangle (nothing left to merge) is also rejected. Content is
+ * concatenated as separate lines (a literal '\n' inline between each
+ * surviving cell's own content, in reading order); the top-left cell keeps
+ * its id (and so its content lands first). One TableOpResult -> one dispatch
+ * -> one history entry. */
+export function buildMergeCellsOps(store: Store, registry: Registry, tableId: string, r1: number, c1: number, r2: number, c2: number): TableOpResult | null {
+  const rect = mergeRectangle(store, registry, tableId, r1, c1, r2, c2);
+  if (!rect) return null;
+  const { grid, cellIds, rowMin, rowMax, colMin, colMax } = rect;
   const anchorCellId = cellIds[0]!; // top-left-most, by reading order above
   let combined: Inline[] = store.records.get(anchorCellId)?.content ?? [];
   for (let i = 1; i < cellIds.length; i++) {

@@ -11,6 +11,8 @@
 // ponytail: module-level state, so all editors on a page share one resolver per kind.
 // Per-editor resolvers would need a view option threaded through displayMention.
 
+import type { Block, Doc, MentionInline } from "../model/types.js";
+
 export type MentionDisplayState = { status: "ok"; label: string } | { status: "noAccess" } | { status: "deleted" };
 export interface MentionTarget {
   kind: string;
@@ -42,8 +44,10 @@ export function getMentionDisplayTexts(): MentionDisplayTexts {
   return texts;
 }
 
-/** Sets (or, with `undefined`, removes) the resolver for a kind. Does not clear cached answers. */
-export function registerMentionResolver(kind: string, resolve: MentionResolver | undefined): void {
+/** Changing or removing a resolver invalidates its answers immediately. */
+export function registerMentionResolver(kind: string, resolve?: MentionResolver): void {
+  if (resolvers.get(kind) === resolve) return;
+  clearAnswers(kind);
   if (resolve) resolvers.set(kind, resolve);
   else resolvers.delete(kind);
   queueMicrotask(() => notify(kind)); // deferred: registration may run during a React render
@@ -72,6 +76,11 @@ function notify(kind?: string, id?: string): void {
 
 /** Drops cached answers for a kind (and id), or all of them, and tells every editor to redraw. */
 export function invalidateMentions(kind?: string, id?: string): void {
+  clearAnswers(kind, id);
+  notify(kind, id);
+}
+
+function clearAnswers(kind?: string, id?: string): void {
   for (const key of [...settled.keys(), ...pending.keys()]) {
     const [k, i] = key.split("\u0000") as [string, string];
     if ((kind === undefined || k === kind) && (id === undefined || i === id)) {
@@ -79,7 +88,6 @@ export function invalidateMentions(kind?: string, id?: string): void {
       pending.delete(key);
     }
   }
-  notify(kind, id);
 }
 
 function request(kind: string, id: string, label: string): void {
@@ -95,8 +103,8 @@ function request(kind: string, id: string, label: string): void {
     notify(kind, id);
   };
   Promise.resolve()
-    .then(() => resolve({ kind, id, label }))
-    .then(land, () => land({ status: "error" }));
+    .then(() => pending.get(key) === token ? resolve({ kind, id, label }) : undefined)
+    .then((state) => { if (state) land(state); }, () => land({ status: "error" }));
 }
 
 /** The text a mention shows right now (the DOM text, and what copy reads). */
@@ -108,6 +116,21 @@ export function mentionResolvedLabel(kind: string, id: string, label: string): s
   if (state?.status === "noAccess") return texts.noAccess;
   if (state?.status === "deleted") return texts.deleted;
   return texts.pending;
+}
+
+/** A copy of the doc carrying what the reader sees: a host-resolved mention's current label, or the neutral
+ * text when the reader has no access, so a private title never leaves through copy. */
+export function withResolvedMentionLabels(doc: Doc): Doc {
+  const visit = (block: Block): Block => ({
+    ...block,
+    ...(block.content && { content: block.content.map((inline) => {
+      if (inline.type !== "mention") return inline;
+      const { attrs } = inline as MentionInline;
+      return { ...inline, attrs: { ...attrs, label: mentionResolvedLabel(attrs.kind, attrs.id, attrs.label) } };
+    }) }),
+    ...(block.children && { children: block.children.map(visit) }),
+  });
+  return { ...doc, blocks: doc.blocks.map(visit) };
 }
 
 /** Visible text of a mention: "#label" for tags, the resolved label otherwise. */

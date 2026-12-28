@@ -132,3 +132,20 @@ describe("insertBlock never duplicates an id", () => {
     expect(nested.store.records.get("c1")).toMatchObject({ parentId: "p1" });
   });
 });
+
+it("restores rich content after conversion to code", () => {
+  const store = storeFrom([{ ...para("p"), content: [
+    { type: "text", text: "x", marks: [{ type: "bold" }, { type: "link", attrs: { href: "/x" } }, { type: "comment", attrs: { id: "c" } }] },
+    { type: "mention", attrs: { kind: "user", id: "u", label: "Sam" } },
+  ] }]);
+  const result = roundTrip(store, { type: "setType", id: "p", blockType: "codeBlock" });
+  expect(result.store.records.get("p")!.content).toEqual([{ type: "text", text: "x@Sam" }]);
+});
+
+it("flattens mentions in code replacements and undoes their full length", () => {
+  const store = storeFrom([{ ...para("p", "ab"), type: "codeBlock" }]);
+  const result = applyOp(store, { type: "replaceContent", id: "p", from: 1, to: 1,
+    inlines: [{ type: "mention", attrs: { kind: "user", id: "u", label: "Sam" } }] }, r);
+  expect(result.store.records.get("p")!.content).toEqual([{ type: "text", text: "a@Samb" }]);
+  expect(applyOp(result.store, result.inverse, r).store.records.get("p")).toEqual(store.records.get("p"));
+});

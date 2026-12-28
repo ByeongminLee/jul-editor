@@ -251,3 +251,28 @@ describe("remote edits in blocks my edit split, merged, moved or converted", () 
     expect(s.selection).toEqual({ type: "text", anchor: { blockId: "a", offset: 7 }, focus: { blockId: "a", offset: 7 } });
   });
 });
+
+describe("undo around a remote or local conversion to code", () => {
+  const chip = { type: "mention", attrs: { kind: "page", id: "1", label: "Page" } };
+  const mixed = (): Block => ({ ...para("a"), content: [{ type: "text", text: "abc" }, chip, { type: "text", text: "xyz" }] });
+  const toCode: Op = { type: "setType", id: "a", blockType: "codeBlock" };
+
+  it("spells out a mention that comes back into code, and keeps later offsets right", () => {
+    const s = session(mixed());
+    s.local((tx) => tx.replaceContent("a", 3, 4, []));
+    s.remote(toCode);
+    s.undo();
+    expect(s.store.records.get("a")!.content).toEqual([{ type: "text", text: "abc@Pagexyz" }]);
+    s.remote(ins("a", 11, "!"));
+    s.redo();
+    expect(s.text("a")).toBe("abcxyz!");
+  });
+
+  it("does not bring back what a collaborator deleted when the conversion is undone", () => {
+    const s = session(mixed());
+    s.local((tx) => tx.setType("a", "codeBlock"));
+    s.remote(del("a", 0, 1));
+    s.undo();
+    expect(s.store.records.get("a")).toMatchObject({ type: "paragraph", content: [{ text: "bc" }, chip, { text: "xyz" }] });
+  });
+});

@@ -6,12 +6,13 @@
 // normal typing-continues-the-surrounding-formatting behavior); an (possibly
 // empty) array means "use exactly these marks", overriding context.
 
-import { isText } from "../model/canonical.js";
+import { canonicalStringify, isText } from "../model/canonical.js";
 import type { Registry } from "../model/schema.js";
-import type { Json, Mark, TextInline } from "../model/types.js";
+import type { Inline, Json, Mark, TextInline } from "../model/types.js";
 import { markRanges } from "../store/edits.js";
-import { orderPoints, contentLength, nextBlockInPreOrder, sliceContent } from "../store/store.js";
+import { orderPoints, contentLength, inlineLength, nextBlockInPreOrder, sliceContent } from "../store/store.js";
 import type { EditorState, Point, Selection, Store } from "../store/types.js";
+import type { Transaction } from "../store/transaction.js";
 import type { Dispatch } from "./types.js";
 
 export interface MarksRef {
@@ -137,6 +138,52 @@ export function canApplyMarks(state: EditorState, registry: Registry): boolean {
   return markRanges(state.store, sel, registry).length > 0;
 }
 
+/** Finds the contiguous link at a caret, preferring the preceding link at a boundary. */
+export function linkAt(content: Inline[], offset: number): { from: number; to: number; href: string } | null {
+  let pos = 0;
+  let link: { from: number; to: number; href: string } | null = null;
+  for (const inline of content) {
+    const href = isText(inline) ? inline.marks?.find((m) => m.type === "link")?.attrs?.href : undefined;
+    if (link && link.href !== href) {
+      if (link.from <= offset && offset <= link.to) return link;
+      link = null;
+    }
+    const end = pos + inlineLength(inline);
+    if (typeof href === "string") {
+      if (link) link.to = end;
+      else link = { from: pos, to: end, href };
+    }
+    pos = end;
+  }
+  return link && link.from <= offset && offset <= link.to ? link : null;
+}
+
+/** Replaces only the requested kinds, leaving unrelated overlapping marks intact. */
+export function replaceMarks(tx: Transaction, store: Store, range: { blockId: string; from: number; to: number }, types: readonly string[], mark?: Mark): Transaction {
+  const { blockId, from, to } = range;
+  if (from >= to) return tx;
+  const removed = new Set<string>();
+  for (const inline of sliceContent(store.records.get(blockId)?.content ?? [], from, to)) {
+    if (!isText(inline)) continue;
+    for (const old of inline.marks ?? []) {
+      if (!types.includes(old.type) || (mark && sameMark(old, mark))) continue;
+      const key = canonicalStringify(old);
+      if (removed.has(key)) continue;
+      tx.setMark(blockId, from, to, old, false);
+      removed.add(key);
+    }
+  }
+  return mark ? tx.setMark(blockId, from, to, mark, true) : tx;
+}
+
+/** Insert linked text and end the link before the next keystroke. */
+export function insertLinkedText(dispatch: Dispatch, marksRef: MarksRef, at: Point, href: string, text: string): void {
+  if (!text) return;
+  const caret = { blockId: at.blockId, offset: at.offset + text.length };
+  dispatch((tx) => tx.insertText(at, text, [{ type: "link", attrs: { href } }]).setSelection({ type: "text", anchor: caret, focus: caret }));
+  marksRef.stored = [];
+}
+
 /** Toggles `markType` for the current selection: a real range dispatches
  * `tx.toggleMark` as usual; a collapsed caret instead flips `marksRef.stored`
  * (no store mutation, no history entry -- nothing to toggle yet). Returns
@@ -158,7 +205,7 @@ export function toggleMarkOrStore(state: EditorState, marksRef: MarksRef, dispat
     marksRef.stored = null;
     return true;
   }
-  const current = activeMarks(state, marksRef);
+  const current = insertMarksAt(state, marksRef, sel.anchor, registry);
   const has = current.some((m) => m.type === markType);
   marksRef.stored = has ? current.filter((m) => m.type !== markType) : [...current, attrs ? { type: markType, attrs } : { type: markType }];
   return true;
@@ -169,11 +216,14 @@ export function toggleMarkOrStore(state: EditorState, marksRef: MarksRef, dispat
  * insert), else derived from context (undefined = "no marks", matching
  * `tx.insertText`'s existing no-marks-param behavior). */
 export function consumeInsertMarks(state: EditorState, marksRef: MarksRef, point: Point, registry?: Registry): Mark[] | undefined {
-  if (marksRef.stored !== null) {
-    const marks = marksRef.stored;
-    marksRef.stored = null;
-    return marks.length ? marks : undefined;
-  }
+  const marks = insertMarksAt(state, marksRef, point, registry);
+  marksRef.stored = null;
+  return marks.length ? marks : undefined;
+}
+
+/** What typing at `point` would carry, without consuming a pending override. */
+export function insertMarksAt(state: EditorState, marksRef: MarksRef, point: Point, registry?: Registry): Mark[] {
+  if (marksRef.stored !== null) return marksRef.stored;
   let marks = marksAtPoint(state, point);
   // `MarkSpec.inclusive === false` marks (e.g. a comment anchor) are only
   // inherited when the caret is strictly inside their range: the character
@@ -183,7 +233,7 @@ export function consumeInsertMarks(state: EditorState, marksRef: MarksRef, point
     const after = marksOfCharAt(state, point, point.offset);
     marks = marks.filter((m) => registry.marks.get(m.type)?.inclusive !== false || (before.some((b) => sameMark(b, m)) && after.some((a) => sameMark(a, m))));
   }
-  return marks.length ? marks : undefined;
+  return marks;
 }
 
 /** Marks of the text character at `index` in the point's block ([] when out of range or non-text). */

@@ -3,6 +3,7 @@ import { r, storeFrom } from "./test-helpers.js";
 import { applyOp } from "./ops.js";
 import { createTransaction } from "./transaction.js";
 import { toDoc } from "./store.js";
+import type { Mark } from "../model/types.js";
 import type { Store } from "./types.js";
 
 const bold = { type: "bold" };
@@ -58,4 +59,19 @@ describe("Transaction.setMark", () => {
     const { state } = createTransaction(start(), r).setMark("p", 6, 99, bold, true).commit();
     expect(runs(state.store)[1]).toEqual({ type: "text", text: "world", marks: [bold] });
   });
+});
+
+it("uses normalized marks for equality and undo", () => {
+  const s = storeFrom([{ id: "p", type: "paragraph", props: {}, content: [{ type: "text", text: "ab" }] }]);
+  const marks: Mark[] = [link("/a b"), { type: "fontFamily", attrs: { family: "Arial, serif" } }, { type: "fontSize", attrs: { size: 14 } }];
+  for (const mark of marks) {
+    const op = { type: "setMark", id: "p", from: 0, to: 1, mark, add: true } as const;
+    const fwd = applyOp(s, op, r);
+    expect(fwd.store).not.toBe(s);
+    expect(doc(applyOp(fwd.store, fwd.inverse, r).store)).toBe(doc(s));
+    expect(applyOp(fwd.store, op, r).store).toBe(fwd.store);
+    const mixed = applyOp(fwd.store, { ...op, to: 2 }, r);
+    expect(doc(applyOp(mixed.store, mixed.inverse, r).store)).toBe(doc(fwd.store));
+  }
+  expect(applyOp(s, { type: "setMark", id: "p", from: 0, to: 1, mark: link("javascript:x"), add: true }, r).store).toBe(s);
 });

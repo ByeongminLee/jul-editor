@@ -130,7 +130,8 @@ export function sanitizeBlockProps(type: string, props: Record<string, Json>): R
   return props;
 }
 
-function normalizeMarks(marks: Mark[] | undefined, registry: Registry): Mark[] | undefined {
+/** Sanitizes, deduplicates and sorts marks in registry order. */
+export function normalizeMarks(marks: Mark[] | undefined, registry: Registry): Mark[] | undefined {
   const sanitized = sanitizeLinkMarks(marks);
   if (!sanitized || sanitized.length === 0) return undefined;
   const seen = new Map<string, Mark>();
@@ -166,6 +167,7 @@ export function normalizeInline(
 
   const merged: Inline[] = [];
   for (const inl of step1) {
+    if (isText(inl) && inl.text === "") continue;
     const prev = merged[merged.length - 1];
     if (isText(inl) && prev && isText(prev)) {
       const prevKey = canonicalStringify(prev.marks ?? []);
@@ -178,7 +180,17 @@ export function normalizeInline(
     merged.push(inl);
   }
 
-  return merged.filter((inl) => !(isText(inl) && inl.text === ""));
+  return merged;
+}
+
+/** Flattens code to a single unmarked run, preserving mention labels. */
+export function normalizeCodeContent(content: Inline[]): TextInline[] {
+  const text = content.map((inl) => {
+    if (isText(inl)) return inl.text;
+    const label = inl.attrs?.label;
+    return typeof label === "string" && label ? `@${label}` : "";
+  }).join("");
+  return text ? [{ type: "text", text }] : [];
 }
 
 /** Whether `childType` may live under a container of `containerType` with the
@@ -228,7 +240,7 @@ function normalizeBlockDeep(raw: Block, registry: Registry): NormResult {
   if (spec.content === "inline") {
     block.content = normalizeInline(raw.content, registry);
   } else if (spec.content === "code") {
-    block.content = normalizeInline(raw.content, registry, { stripMarks: true });
+    block.content = normalizeCodeContent(raw.content ?? []);
   }
   // content omitted entirely when spec.content === 'none'
 

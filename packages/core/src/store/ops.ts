@@ -1,7 +1,7 @@
 // Applies a single primitive Op to a Store, producing the new Store, the set
 // of changed record ids (see commitPatch), and an inverse Op that undoes it.
 
-import { canonicalStringify, normalizeBlock, normalizeInline, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
+import { canonicalStringify, isText, normalizeBlock, normalizeCodeContent, normalizeInline, normalizeMarks, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
 import { newId } from "../model/id.js";
 import type { Registry } from "../model/schema.js";
 import type { Block, Inline, Json, Mark, TextInline } from "../model/types.js";
@@ -140,17 +140,6 @@ function opSetProps(store: Store, op: Extract<Op, { type: "setProps" }>, registr
   return { store: next, changedIds, inverse: { type: "setProps", id, patch: oldPatch } };
 }
 
-// a code target has no notion of marks OR non-text inlines (a
-// mention, etc.) -- flatten each to its plain-text representation ("@label"
-// for a mention) instead of silently dropping it (the old stripMarks-only
-// call kept the inline object itself, invisible to every serializer/renderer
-// downstream, since content:'code' readers only ever look at text runs).
-function inlineToCodeText(inl: Inline): Inline {
-  if (inl.type === "text") return inl;
-  const label = (inl as { attrs?: { label?: string } }).attrs?.label;
-  return { type: "text", text: label ? `@${label}` : "" };
-}
-
 function opSetType(store: Store, op: Extract<Op, { type: "setType" }>, registry: Registry): ApplyResult {
   const { id, blockType, props: newProps } = op;
   const rec = store.records.get(id);
@@ -176,15 +165,18 @@ function opSetType(store: Store, op: Extract<Op, { type: "setType" }>, registry:
   const props = sanitizeBlockProps(blockType, normalizeProps(newProps ?? rec.props, newSpec.props));
   if (rec.type === blockType && JSON.stringify(rec.props) === JSON.stringify(props)) return noop(store, op);
   const newRec: BlockRecord = { id: rec.id, type: blockType, props, childIds: rec.childIds, parentId: rec.parentId };
-  if (newSpec.content === "code") newRec.content = normalizeInline((rec.content ?? []).map(inlineToCodeText), registry, { stripMarks: true });
+  if (newSpec.content === "code") newRec.content = normalizeCodeContent(rec.content ?? []);
   else if (newSpec.content === "inline") newRec.content = normalizeInline(rec.content, registry);
 
   const { store: next, changedIds } = commitPatch(store, new Map([[id, newRec]]));
+  if (newSpec.content === "code" && rec.content?.some(i => !isText(i) || i.marks?.length)) {
+    return { store: next, changedIds, inverse: { type: "replaceBlock", id, block: recordToBlock(store, id) } };
+  }
   return { store: next, changedIds, inverse: { type: "setType", id, blockType: rec.type, props: rec.props } };
 }
 
 function opReplaceContent(store: Store, op: Extract<Op, { type: "replaceContent" }>, registry: Registry): ApplyResult {
-  const { id, from, to, inlines } = op;
+  const { id, from, to } = op;
   const rec = store.records.get(id);
   if (!rec) return noop(store, op);
   const spec = registry.blocks.get(rec.type);
@@ -196,6 +188,7 @@ function opReplaceContent(store: Store, op: Extract<Op, { type: "replaceContent"
   if (spec?.content === "none") return noop(store, op);
   const current = rec.content ?? [];
   const oldSlice = sliceContent(current, from, to);
+  const inlines = spec?.content === "code" ? normalizeCodeContent(op.inlines) : op.inlines;
   const spliced = spliceContent(current, from, to, inlines);
   const content: Inline[] = normalizeInline(spliced, registry, { stripMarks: spec?.content === "code" });
 
@@ -248,9 +241,11 @@ function opReplaceBlock(store: Store, op: Extract<Op, { type: "replaceBlock" }>,
  * mark, or none did); a mixed range is undone by restoring its old runs, so the
  * earlier marks come back exactly. */
 function opSetMark(store: Store, op: Extract<Op, { type: "setMark" }>, registry: Registry): ApplyResult {
-  const { id, from, mark, add } = op;
+  const { id, from, add } = op;
   const rec = store.records.get(id);
-  if (!rec || registry.blocks.get(rec.type)?.content !== "inline" || !registry.isKnownMark(mark.type)) return noop(store, op);
+  if (!rec || registry.blocks.get(rec.type)?.content !== "inline" || !registry.isKnownMark(op.mark.type)) return noop(store, op);
+  const mark = normalizeMarks([op.mark], registry)?.[0];
+  if (!mark) return noop(store, op);
   // clamped to the text like replaceContent, so a mark replayed onto a shorter undo snapshot still lands
   const to = Math.min(op.to, contentLength(rec.content));
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to) return noop(store, op);

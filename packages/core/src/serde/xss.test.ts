@@ -1,3 +1,5 @@
+import { toMarkdown } from "./to-markdown.js";
+import type { Doc } from "../model/types.js";
 import { describe, expect, it } from "vitest";
 import { fromMarkdown } from "./from-markdown.js";
 import { toHTML } from "./to-html.js";
@@ -62,4 +64,25 @@ describe("serde XSS vectors: fromMarkdown -> toHTML", () => {
       expect(hasLiveOnHandler(html)).toBe(false);
     });
   }
+});
+
+it("filters raw URLs consistently in Markdown and HTML", () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const doc: Doc = { version: 1, blocks: [
+    { id: "p", type: "paragraph", props: {}, content: [
+      { type: "text", text: "keep", marks: [{ type: "link", attrs: { href: "javascript:x" } }] },
+      { type: "text", text: "safe", marks: [{ type: "link", attrs: { href: "/a b" } }] },
+    ] },
+    { id: "i", type: "image", props: { src: "javascript:y", alt: "alt" } },
+    { id: "e", type: "embed", props: { url: "javascript:z" } },
+    { id: "png", type: "image", props: { src: png } },
+  ] };
+  const { markdown, lossy } = toMarkdown(doc);
+  for (const output of [markdown, toHTML(doc)]) {
+    expect(output).not.toContain("javascript:");
+    expect(output).toContain("keep");
+    expect(output).toContain("/a%20b");
+    expect(output).toContain(png);
+  }
+  expect(lossy.filter(l => l.reason === "unsafe-url").map(l => l.blockId)).toEqual(["p", "i", "e"]);
 });

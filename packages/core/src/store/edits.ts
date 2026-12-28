@@ -4,10 +4,10 @@
 // ever needs to reference blocks by id -- never by a position that an earlier
 // op in the same sequence might have shifted.
 
-import { isText, normalizeInline } from "../model/canonical.js";
+import { isText, normalizeCodeContent, normalizeInline } from "../model/canonical.js";
 import { newId } from "../model/id.js";
 import type { Registry } from "../model/schema.js";
-import type { Block, Inline, Json, Mark, MentionInline } from "../model/types.js";
+import type { Block, Inline, Json, Mark } from "../model/types.js";
 import {
   ancestorChain,
   canAdmit,
@@ -439,18 +439,12 @@ export function buildSetBlockTypeOps(ids: string[], blockType: string, props?: R
 // deletes anything, only inserts. Returns the ops plus the resulting caret,
 // since only this function knows the synthesized tail block's id.
 
-function inlineTextOf(inl: Inline): string {
-  if (isText(inl)) return inl.text;
-  if (inl.type === "mention") return (inl as MentionInline).attrs.label ?? "";
-  return "";
-}
-
 /** Plain-text flatten of a fragment's own content AND nested children,
  * recursively, blocks/levels joined by '\n' -- used only for a codeBlock
  * paste target (content:'code' has no marks/mentions of its own). */
 function flattenFragmentToText(fragment: Block[]): string {
   function walk(b: Block): string {
-    const own = (b.content ?? []).map(inlineTextOf).join("");
+    const own = normalizeCodeContent(b.content ?? [])[0]?.text ?? "";
     const kids = (b.children ?? []).map(walk).filter(Boolean).join("\n");
     return kids ? (own ? `${own}\n${kids}` : kids) : own;
   }

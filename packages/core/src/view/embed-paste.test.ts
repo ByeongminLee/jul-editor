@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { coreRegistry } from "../model/builtins.js";
 import type { Doc } from "../model/types.js";
+import { addPasteUrlInterceptor } from "./embed-paste.js";
 import { createEditor } from "./editor.js";
 
 function oneEmptyParagraph(): Doc {
@@ -89,4 +90,31 @@ describe("paste-to-embed: two-step undo (Notion)", () => {
 
     editor.destroy();
   });
+});
+
+it("runs local URL interceptors before globals and skips plain paste", () => {
+  const a = mount(oneEmptyParagraph());
+  const b = mount(oneEmptyParagraph());
+  const calls: string[] = [];
+  const paste = (target: HTMLElement) => target.dispatchEvent(fakePasteEvent("www.example.com"));
+  const off = addPasteUrlInterceptor(() => { calls.push("global"); return false; });
+  try {
+    const remove = a.editor.registerPasteUrlInterceptor(({ url }) => { calls.push(url); return true; });
+    b.editor.registerPasteUrlInterceptor(() => { calls.push("b"); return false; });
+    paste(a.element);
+    paste(b.element);
+    expect(calls).toEqual(["https://www.example.com", "b", "global"]);
+    expect(b.editor.getDoc().blocks[0]!.content).toMatchObject([{ marks: [{ type: "link" }] }]);
+    a.element.dispatchEvent(new KeyboardEvent("keydown", { key: "v", ctrlKey: true, shiftKey: true, bubbles: true }));
+    paste(a.element);
+    expect(a.editor.getDoc().blocks[0]!.content).toEqual([{ type: "text", text: "www.example.com" }]);
+    remove();
+    paste(a.element);
+    b.editor.destroy();
+    paste(b.element);
+    expect(calls).toEqual(["https://www.example.com", "b", "global", "global"]);
+  } finally {
+    off();
+    a.editor.destroy();
+  }
 });

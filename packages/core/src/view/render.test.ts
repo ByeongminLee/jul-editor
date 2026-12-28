@@ -5,6 +5,7 @@ import { createRegistry } from "../model/schema.js";
 import { fromDoc } from "../store/store.js";
 import { doc, para } from "../store/test-helpers.js";
 import { BLOCK_ATTR, CHILDREN_ATTR, COLSPAN_ATTR, CONTENT_ATTR, EMPTY_ATTR, FOCUSED_ATTR, PLACEHOLDER_TEXT_ATTR, ROWSPAN_ATTR, VOID_ATTR } from "./dom.js";
+import { createEditor } from "./editor.js";
 import { applyFocusedAttr, renderAll } from "./render.js";
 import type { ViewRenderCtx } from "./render.js";
 
@@ -397,4 +398,22 @@ describe("COLSPAN_ATTR/ROWSPAN_ATTR", () => {
     const cellEl = root.querySelector(`[data-id="c1"]`)!;
     expect(cellEl.hasAttribute(ROWSPAN_ATTR)).toBe(false);
   });
+});
+
+it.each(["callout", "decision", "toggle"])("keeps %s decorations before children across conversion and undo", (type) => {
+  const registry = createRegistry({
+    blocks: [...coreBlocks, { type, content: "inline", children: "any", props: {}, decorated: true }],
+    inlines: coreInlines,
+    marks: coreMarks,
+  });
+  const element = document.createElement("div");
+  const parent = para("p", "text", [para("c", "child")]);
+  const editor = createEditor({ element, registry, defaultValue: doc([parent]), renderVoid: vi.fn() });
+  editor.update((tx) => tx.setType("p", type));
+  const converted = element.firstElementChild!.innerHTML;
+  editor.commands.undo();
+  expect(element.querySelector("[data-jul-editor-decoration]")).toBeNull();
+  editor.setDoc(doc([{ ...parent, id: "fresh", type }]));
+  expect(element.firstElementChild!.innerHTML).toBe(converted);
+  editor.destroy();
 });

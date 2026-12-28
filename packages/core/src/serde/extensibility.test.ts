@@ -208,3 +208,14 @@ describe("registry-driven serde extensibility", () => {
     expect(canonicalNoIds(doc2, registry)).toBe(canonicalNoIds(d, registry));
   });
 });
+
+it("round-trips HTML, native and custom marks mid-sentence", () => {
+  const custom = defineMark({ type: "accent", markdown: { open: "%%", close: "%%", parse: { start: "%%", tokenizer: /^%%([^%]+)%%/ } } });
+  const registry = createRegistry({ blocks: coreBlocks, inlines: coreInlines, marks: [...coreMarks, custom] });
+  const { doc } = fromMarkdown("a<strong>b</strong>c<mark>d</mark>e==f==g%%h%%i **==j==**", { registry });
+  const content = doc.blocks[0]!.content!;
+  expect(content.filter(isText).filter(t => t.marks).map(t => [t.text, ...t.marks!.map(m => m.type)])).toEqual([
+    ["b", "bold"], ["d", "highlight"], ["f", "highlight"], ["h", "accent"], ["j", "bold", "highlight"],
+  ]);
+  expect(fromMarkdown(toMarkdown(doc, { registry }).markdown, { registry }).doc.blocks[0]!.content).toEqual(content);
+});

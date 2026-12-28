@@ -115,9 +115,8 @@ export const MARK_TYPE_TO_TAG: Record<string, string> = {
 // so treating `Element` as `HTMLElement` here is safe -- narrows the type once
 // so callers don't each need their own cast.
 function elementOf(node: Node | EventTarget | null): HTMLElement | null {
-  if (node instanceof HTMLElement) return node;
-  if (node instanceof Node) return node.parentElement;
-  return null;
+  if (!node || !("nodeType" in node)) return null;
+  return node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : (node as Node).parentElement;
 }
 
 /** True when `target` is inside (or is) a void block's container, OR a

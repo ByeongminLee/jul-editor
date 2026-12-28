@@ -23,15 +23,28 @@ import { cellGridPosition, cellPosition, tableGrid } from "../store/table.js";
 import type { Point } from "../store/types.js";
 import { findContentEl } from "./dom.js";
 import { consumeCodeBlockLangGrab } from "./input-rules.js";
-import type { Keymap } from "./keymap.js";
+import type { Keymap, KeymapCtx } from "./keymap.js";
 import { getCaretRect } from "./selection.js";
 
-/** Thin field-renaming wrapper over store/table.ts's cellPosition (its own
- * `rows` field renamed `rowCount` here) -- kept so this file's existing
- * Tab/Shift-Tab handlers don't need touching. */
-function cellPos(store: Parameters<typeof cellPosition>[0], cellId: string) {
+function tabCell(ctx: KeymapCtx, direction: 1 | -1): boolean {
+  const { store, selection } = ctx.state;
+  if (selection?.type !== "text") return false;
+  const cellId = selection.anchor.blockId;
   const pos = cellPosition(store, cellId);
-  return pos && { tableId: pos.tableId, rowId: pos.rowId, row: pos.row, col: pos.col, rowCount: pos.rows };
+  if (!pos) return false;
+  const rows = store.records.get(pos.tableId)!.childIds;
+  let target = store.records.get(pos.rowId)!.childIds[pos.col + direction];
+  // Rows covered entirely by rowspans have no cells of their own.
+  for (let r = pos.row + direction; !target && r >= 0 && r < rows.length; r += direction) {
+    target = store.records.get(rows[r]!)!.childIds.at(direction === 1 ? 0 : -1);
+  }
+  if (target) {
+    const caret = { blockId: target, offset: contentLength(store.records.get(target)?.content) };
+    ctx.dispatch((tx) => tx.setSelection({ type: "text", anchor: caret, focus: caret }));
+  } else if (direction === 1) {
+    ctx.dispatch((tx) => tx.addRowAfter(cellId));
+  }
+  return true;
 }
 
 /** Whether `content`'s caret at `offset` sits on the cell's first
@@ -259,69 +272,8 @@ export function attachBuiltinKeymaps(): void {
   // ---- tableCell: Tab/Shift-Tab move between cells, last-cell Tab appends a row --
 
   (tableCell.keymap as Keymap) = {
-    Tab: (ctx) => {
-      const sel = ctx.state.selection;
-      if (!sel || sel.type !== "text") return false;
-      const store = ctx.state.store;
-      const pos = cellPos(store, sel.anchor.blockId);
-      if (!pos) return false;
-      const row = store.records.get(pos.rowId)!;
-      // the caret lands at the END of the target cell, same as Shift-Tab
-      // below -- forward and backward cell navigation must agree, so typing
-      // right after Tab appends to the cell instead of prefixing it.
-      if (pos.col + 1 < row.childIds.length) {
-        const nextCell = row.childIds[pos.col + 1]!;
-        const caret = { blockId: nextCell, offset: contentLength(store.records.get(nextCell)?.content) };
-        ctx.dispatch((tx) => tx.setSelection({ type: "text", anchor: caret, focus: caret }));
-        return true;
-      }
-      const table = store.records.get(pos.tableId)!;
-      if (pos.row + 1 < table.childIds.length) {
-        const nextRow = store.records.get(table.childIds[pos.row + 1]!)!;
-        const firstCell = nextRow.childIds[0]!;
-        const caret = { blockId: firstCell, offset: contentLength(store.records.get(firstCell)?.content) };
-        ctx.dispatch((tx) => tx.setSelection({ type: "text", anchor: caret, focus: caret }));
-        return true;
-      }
-      // Last cell of the last row: append a new row with the same column count.
-      const cols = row.childIds.length;
-      const newRowId = newId();
-      const cellIds = Array.from({ length: cols }, () => newId());
-      const newRow: Block = {
-        id: newRowId,
-        type: "tableRow",
-        props: {},
-        children: cellIds.map((id) => ({ id, type: "tableCell", props: {}, content: [] })),
-      };
-      const caret = { blockId: cellIds[0]!, offset: 0 };
-      ctx.dispatch((tx) => tx.insertBlock(pos.tableId, table.childIds.length, newRow).setSelection({ type: "text", anchor: caret, focus: caret }));
-      return true;
-    },
-    "Shift-Tab": (ctx) => {
-      const sel = ctx.state.selection;
-      if (!sel || sel.type !== "text") return false;
-      const store = ctx.state.store;
-      const pos = cellPos(store, sel.anchor.blockId);
-      if (!pos) return false;
-      const row = store.records.get(pos.rowId)!;
-      if (pos.col > 0) {
-        const prevCell = row.childIds[pos.col - 1]!;
-        const len = contentLength(store.records.get(prevCell)?.content);
-        const caret = { blockId: prevCell, offset: len };
-        ctx.dispatch((tx) => tx.setSelection({ type: "text", anchor: caret, focus: caret }));
-        return true;
-      }
-      if (pos.row > 0) {
-        const table = store.records.get(pos.tableId)!;
-        const prevRow = store.records.get(table.childIds[pos.row - 1]!)!;
-        const lastCell = prevRow.childIds[prevRow.childIds.length - 1]!;
-        const len = contentLength(store.records.get(lastCell)?.content);
-        const caret = { blockId: lastCell, offset: len };
-        ctx.dispatch((tx) => tx.setSelection({ type: "text", anchor: caret, focus: caret }));
-        return true;
-      }
-      return true; // first cell of first row: no-op, but handled (never indents the cell)
-    },
+    Tab: (ctx) => tabCell(ctx, 1),
+    "Shift-Tab": (ctx) => tabCell(ctx, -1),
 
     // ---- Enter/Mod-Enter: a cell's own content is 'inline', so the
     // DEFAULT Enter (beforeinput's insertParagraph -> splitBlock) would wrongly
@@ -344,7 +296,7 @@ export function attachBuiltinKeymaps(): void {
     "Mod-Enter": (ctx) => {
       const sel = ctx.state.selection;
       if (!sel || sel.type !== "text") return false;
-      const pos = cellPos(ctx.state.store, sel.anchor.blockId);
+      const pos = cellPosition(ctx.state.store, sel.anchor.blockId);
       if (!pos) return false;
       const { parentId, index } = siblingsOf(ctx.state.store, pos.tableId);
       const newBlock: Block = { id: newId(), type: "paragraph", props: {}, content: [] };

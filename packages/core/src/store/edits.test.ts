@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bullet, para, r, storeFrom } from "./test-helpers.js";
-import { buildDeleteRangeOps, buildIndentOps, buildMergeBackwardOps, buildOutdentOps, buildSplitBlockOps, buildToggleMarkOps } from "./edits.js";
+import { buildInsertFragmentOps, buildDeleteRangeOps, buildIndentOps, buildMergeBackwardOps, buildOutdentOps, buildSplitBlockOps, buildToggleMarkOps } from "./edits.js";
 import { applyOp } from "./ops.js";
 import { createTransaction } from "./transaction.js";
 import type { Op, Selection } from "./types.js";
@@ -578,4 +578,12 @@ describe("pasteFragment (clipboard/drop insertion)", () => {
       .commit();
     expect(result.state.store.records.get("c1")!.content).toEqual([]);
   });
+});
+
+it("pastes mentions into code with their prefix", () => {
+  const store = storeFrom([{ ...para("p"), type: "codeBlock" }]);
+  const fragment = [{ ...para("x"), content: [{ type: "mention", attrs: { kind: "user", id: "u", label: "Sam" } }] }];
+  const { ops, caret } = buildInsertFragmentOps(store, r, { blockId: "p", offset: 0 }, fragment);
+  expect(commitAll(store, ops).records.get("p")!.content).toEqual([{ type: "text", text: "@Sam" }]);
+  expect(caret.offset).toBe(4);
 });

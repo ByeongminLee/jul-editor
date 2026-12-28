@@ -25,7 +25,7 @@
 //  - a block's position, type or single prop that a collaborator changed too
 //    keeps their value.
 
-import { canonicalStringify, normalizeInline, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
+import { canonicalStringify, normalizeCodeContent, normalizeInline, normalizeProps, sanitizeBlockProps } from "../model/canonical.js";
 import type { Registry } from "../model/schema.js";
 import type { Inline, Json, Mark, TextInline } from "../model/types.js";
 import { applyOp } from "./ops.js";
@@ -140,7 +140,8 @@ export function advance(a: Align, steps: readonly Step[]): void {
   for (const { op, before, after } of steps) {
     if (before === after) continue;
     if (op.type === "moveBlock") a.moved.add(op.id);
-    if (op.type === "insertBlock" || op.type === "removeBlock" || op.type === "replaceBlock") {
+    const inPlace = op.type === "replaceBlock" && before.records.get(op.id)?.childIds.length === 0 && after.records.get(op.id)?.childIds.length === 0;
+    if (op.type === "insertBlock" || op.type === "removeBlock" || (op.type === "replaceBlock" && !inPlace)) {
       const root = op.type === "insertBlock" ? op.block.id : op.id;
       const old = before.records.has(root) ? collectSubtreeIds(before, root) : [];
       const now = after.records.has(root) ? collectSubtreeIds(after, root) : [];
@@ -157,7 +158,7 @@ export function advance(a: Align, steps: readonly Step[]): void {
         came.push({ id, ids, units });
         reborn.add(id);
       }
-    } else if (op.type === "replaceContent" || op.type === "setType") {
+    } else if (op.type === "replaceContent" || op.type === "setType" || op.type === "replaceBlock") {
       touch(a, op.id, before);
       const old = unitsOf(before.records.get(op.id)!.content);
       const now = unitsOf(after.records.get(op.id)!.content);
@@ -629,7 +630,16 @@ export function mergeEdit(base: Store, target: Store, current: Store, mine: Alig
       }
       continue;
     }
-    const next = normalizeInline(toInlines(content(live(seq))), registry, { stripMarks: kind === "code" });
+    const units = content(live(seq));
+    if (kind === "code") {
+      // an inline put back into code is spelled out as text, one id per character
+      let i = 0;
+      x.set(id, seq.flatMap((u) => {
+        const c = u < 0 ? "" : units[i++]!.c;
+        return typeof c === "string" ? [u] : fresh(contentLength(normalizeCodeContent([c])));
+      }));
+    }
+    const next = kind === "code" ? normalizeCodeContent(toInlines(units)) : normalizeInline(toInlines(units), registry);
     if (!C.has(id) || type !== typeOf(id) || !same(next, now ?? [])) patch(id, { content: next });
   }
   for (const [id, p] of parent) if (C.get(id)?.parentId !== p || !C.has(id)) patch(id, { parentId: p });

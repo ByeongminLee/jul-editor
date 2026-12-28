@@ -296,7 +296,8 @@ export function createHighlightController(opts: CreateHighlightControllerOptions
     const mySeq = (seq.get(id) ?? 0) + 1;
     seq.set(id, mySeq);
     const activeHighlighter = highlighter;
-    Promise.resolve(activeHighlighter.highlight(code, language))
+    Promise.resolve()
+      .then(() => activeHighlighter.highlight(code, language))
       .then((ranges) => {
         if (destroyed || highlighter !== activeHighlighter || seq.get(id) !== mySeq) return; // superseded
         applyRanges(id, ranges);

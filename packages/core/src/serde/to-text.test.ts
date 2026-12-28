@@ -1,3 +1,4 @@
+import { coreRegistry, fromJSON } from "../model/index.js";
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../model/types.js";
 import { toText } from "./to-text.js";
@@ -92,4 +93,10 @@ describe("toText", () => {
     };
     expect(toText(doc)).toBe("---\n[image]");
   });
+});
+
+it("exports code mentions loaded from JSON", () => {
+  const content = [{ type: "mention", attrs: { kind: "user", id: "u", label: "Sam" } }];
+  const { doc } = fromJSON({ version: 1, blocks: [{ id: "p", type: "codeBlock", props: {}, content }] }, coreRegistry);
+  expect(toText(doc)).toBe("@Sam");
 });

@@ -165,3 +165,39 @@ describe("suggestion triggers", () => {
     expect(slash.updates.at(-1)).toEqual({ open: true, query: "ta" });
   });
 });
+
+it("opens registered triggers with the typing rules", () => {
+  const { editor: ed, element } = setup({ id: "p", type: "paragraph", props: {}, content: [] });
+  const slash = track(ed, { char: "/", startOfLine: true });
+  const at = track(ed, { char: "@" });
+  caretAt(ed, "p", 0);
+  expect(ed.openSuggestion("/")).toBe(true);
+  expect(slash.isOpen()).toBe(true);
+  ed.commands.undo();
+  expect(slash.isOpen()).toBe(false);
+  type(element, "word");
+  expect(ed.openSuggestion("@")).toBe(false);
+  expect(at.isOpen()).toBe(false);
+  type(element, " ");
+  expect(ed.openSuggestion("/")).toBe(false);
+  ed.setDoc({ version: 1, blocks: [{ id: "c", type: "codeBlock", props: {}, content: [] }] });
+  caretAt(ed, "c", 0);
+  expect(ed.openSuggestion("@")).toBe(false);
+  expect(at.isOpen()).toBe(false);
+});
+
+it("opens a mention after pending composition text", () => {
+  const { editor: ed, element } = setup({ id: "p", type: "paragraph", props: {}, content: [] });
+  const at = track(ed, { char: "@" });
+  caretAt(ed, "p", 0);
+  const content = element.querySelector("[data-jul-editor-content]")!;
+  element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  content.textContent = "한";
+  document.getSelection()!.collapse(content.firstChild!, 1);
+  element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  content.textContent = "한글 ";
+  document.getSelection()!.collapse(content.firstChild!, 3);
+  expect(ed.openSuggestion("@")).toBe(true);
+  expect(ed.getDoc().blocks[0]!.content).toEqual([{ type: "text", text: "한글 @" }]);
+  expect(at.isOpen()).toBe(true);
+});

@@ -37,13 +37,14 @@ function lexerFor(registry: Registry): { lexer(src: string): Token[] } {
   for (const [type, spec] of registry.marks) {
     const parse = spec.markdown?.parse;
     if (!parse) continue;
+    // marked already ends a text run at '<'. For other delimiters the search ends at '<' or '[' too, so a long
+    // run of those is not rescanned to its end each time. Never at a backtick or '*': marked reads those as runs.
+    const start = parse.start.startsWith("<") ? undefined
+      : new RegExp("[<\\[]|" + parse.start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     extensions.push({
       name: type,
       level: "inline",
-      start(src) {
-        const i = src.indexOf(parse.start);
-        return i >= 0 ? i : undefined;
-      },
+      start: start ? (src) => src.search(start) : undefined,
       tokenizer(src) {
         const match = parse.tokenizer.exec(src);
         if (!match) return undefined;
@@ -96,62 +97,22 @@ export function fromMarkdown(md: string, opts: FromMarkdownOptions = {}): FromMa
 // BEFORE lexing, so marked never sees them.
 const MAX_BLOCKQUOTE_DEPTH = 64;
 const HOSTILE_INLINE_LIMIT = 3000;
+const MAX_DELIMITER_RUNS = 1000;
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 
-/** Caps a line's leading '>' run at MAX_BLOCKQUOTE_DEPTH: marked's
- * blockquote tokenizer recurses once per nesting level with no depth limit
- * of its own (a ~2000-deep run overflows the call stack). Excess
- * '>' markers are backslash-escaped (not just left bare) so they can't
- * either re-trigger nesting as "content" of the capped blockquote or defeat
- * the cap by being re-scanned. */
-function capBlockquoteDepth(md: string, lossy: LossyEntry[]): string {
-  let truncated = false;
-  const out = md
-    .split("\n")
-    .map((line) => {
-      const m = /^(?:[ \t]{0,3}>[ \t]?)+/.exec(line);
-      if (!m) return line;
-      const run = m[0];
-      const count = (run.match(/>/g) ?? []).length;
-      if (count <= MAX_BLOCKQUOTE_DEPTH) return line;
-      truncated = true;
-      let kept = 0;
-      let rebuilt = "";
-      for (const ch of run) {
-        if (ch !== ">") {
-          rebuilt += ch;
-        } else if (kept < MAX_BLOCKQUOTE_DEPTH) {
-          rebuilt += ">";
-          kept++;
-        } else {
-          rebuilt += "\\>";
-        }
-      }
-      return rebuilt + line.slice(run.length);
-    })
-    .join("\n");
-  if (truncated) lossy.push({ blockId: newId(), type: "blockquote", reason: "depth-limit" });
-  return out;
-}
-
-/** Escapes emphasis/strikethrough delimiters inside any hostile-length
- * "prose run" (consecutive non-blank, non-fenced-code lines) -- marked's
- * emphasis/strikethrough delimiter scan is quadratic in the length of a
- * single inline run (30 KB of "*a " takes seconds). Escaping
- * removes every delimiter candidate from that run so the scan has nothing
- * to do; fenced code content is left untouched (tracked separately so its
- * own `*`/`_`/`~` are never touched). */
-function capHostileInline(md: string, lossy: LossyEntry[]): string {
+/** Limit recursive quotes and dense emphasis scans outside fenced code. */
+function capHostileInput(md: string, lossy: LossyEntry[]): string {
   const lines = md.split("\n");
   const out: string[] = [];
   let prose: string[] = [];
-  let fenceChar: string | null = null;
+  let fence = "";
+  let truncated = false;
   let flagged = false;
 
   const flush = () => {
     if (prose.length === 0) return;
     const text = prose.join("\n");
-    if (text.length > HOSTILE_INLINE_LIMIT) {
+    if (text.length > HOSTILE_INLINE_LIMIT && (text.match(/[*_~]+/g)?.length ?? 0) > MAX_DELIMITER_RUNS) {
       flagged = true;
       out.push(text.replace(/[*_~]/g, "\\$&"));
     } else {
@@ -161,16 +122,15 @@ function capHostileInline(md: string, lossy: LossyEntry[]): string {
   };
 
   for (const line of lines) {
-    if (fenceChar) {
+    const marker = FENCE_LINE.exec(line)?.[1];
+    if (fence) {
       out.push(line);
-      const m = FENCE_LINE.exec(line);
-      if (m && m[1]![0] === fenceChar) fenceChar = null;
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
       continue;
     }
-    const m = FENCE_LINE.exec(line);
-    if (m) {
+    if (marker && (marker[0] === "~" || !line.trimStart().slice(marker.length).includes("`"))) {
       flush();
-      fenceChar = m[1]![0]!;
+      fence = marker;
       out.push(line);
       continue;
     }
@@ -179,15 +139,20 @@ function capHostileInline(md: string, lossy: LossyEntry[]): string {
       out.push(line);
       continue;
     }
-    prose.push(line);
+    const run = /^(?:[ \t]{0,3}>[ \t]?)+/.exec(line)?.[0];
+    if (!run || run.length <= MAX_BLOCKQUOTE_DEPTH) {
+      prose.push(line);
+      continue;
+    }
+    let depth = 0;
+    const capped = run.replace(/>/g, () => ++depth > MAX_BLOCKQUOTE_DEPTH ? "\\>" : ">");
+    if (depth > MAX_BLOCKQUOTE_DEPTH) truncated = true;
+    prose.push(capped + line.slice(run.length));
   }
   flush();
+  if (truncated) lossy.push({ blockId: newId(), type: "blockquote", reason: "depth-limit" });
   if (flagged) lossy.push({ blockId: newId(), type: "paragraph", reason: "hostile-input-capped" });
   return out.join("\n");
-}
-
-function capHostileInput(md: string, lossy: LossyEntry[]): string {
-  return capHostileInline(capBlockquoteDepth(md, lossy), lossy);
 }
 
 function convertBlockTokens(tokens: Token[], registry: Registry, lossy: LossyEntry[]): Block[] {
@@ -209,13 +174,16 @@ function tryBlockHooks(tokens: Token[], i: number, registry: Registry, lossy: Lo
   const t = tokens[i]!;
   if (t.type === "space") return null;
   let ctx: FromMarkdownBlockCtx | undefined;
+  let following: MarkdownBlockToken[] | undefined;
   for (const spec of registry.blocks.values()) {
     const hook = spec.fromMarkdownBlock;
     if (!hook) continue;
     ctx ??= {
       ...makeParseCtx(registry, lossy),
       default: () => convertOneBlockToken(t, registry, lossy),
-      following: tokens.slice(i + 1).map(toHookToken),
+      get following() {
+        return following ??= tokens.slice(i + 1).map(toHookToken);
+      },
       parseMarkdown: (md) => convertBlockTokens(lexerFor(registry).lexer(md), registry, lossy),
       parseInline: (md) => {
         const b = convertBlockTokens(lexerFor(registry).lexer(md), registry, lossy)[0];
