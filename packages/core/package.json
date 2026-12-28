@@ -34,11 +34,13 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./serde": {
       "types": "./dist/serde/index.d.ts",
-      "import": "./dist/serde/index.js"
+      "import": "./dist/serde/index.js",
+      "default": "./dist/serde/index.js"
     },
     "./package.json": "./package.json"
   },

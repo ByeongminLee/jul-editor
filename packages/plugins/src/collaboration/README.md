@@ -36,6 +36,13 @@ backend must host `createAuthority({ registry, doc })` per room: forward receive
 is addressed with `to`), relay `hello/welcome/presence/leave` to the other sockets, and
 persist `authority.snapshot()`. See the header of `websocket-transport.ts`.
 
+## Server hosts
+
+A backend imports `@jul-editor/plugins/collaboration/server` instead of the main entry. It exports
+`createAuthority`, the wire apply/diff functions, the transform and `validateWireOps`, and never loads React.
+The authority refuses untrusted batches (unknown block, mark or inline types, unsafe `href`/`url`/`src`,
+and batches over the `limits` caps) by returning a snapshot to the sender.
+
 ## How sync works
 
 1. **Local edit -> wire ops.** Any store change (typing, commands, undo, setDoc) is turned into

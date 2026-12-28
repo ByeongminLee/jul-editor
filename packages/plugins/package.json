@@ -31,67 +31,93 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./chart": {
       "types": "./dist/chart/index.d.ts",
-      "import": "./dist/chart/index.js"
+      "import": "./dist/chart/index.js",
+      "default": "./dist/chart/index.js"
     },
     "./diagram": {
       "types": "./dist/diagram/index.d.ts",
-      "import": "./dist/diagram/index.js"
+      "import": "./dist/diagram/index.js",
+      "default": "./dist/diagram/index.js"
     },
     "./table": {
       "types": "./dist/table/index.d.ts",
-      "import": "./dist/table/index.js"
+      "import": "./dist/table/index.js",
+      "default": "./dist/table/index.js"
     },
     "./code": {
       "types": "./dist/code/index.d.ts",
-      "import": "./dist/code/index.js"
+      "import": "./dist/code/index.js",
+      "default": "./dist/code/index.js"
     },
     "./code-workspace": {
       "types": "./dist/code-workspace/index.d.ts",
-      "import": "./dist/code-workspace/index.js"
+      "import": "./dist/code-workspace/index.js",
+      "default": "./dist/code-workspace/index.js"
     },
     "./data": {
       "types": "./dist/data/index.d.ts",
-      "import": "./dist/data/index.js"
+      "import": "./dist/data/index.js",
+      "default": "./dist/data/index.js"
     },
     "./diff": {
       "types": "./dist/diff/index.d.ts",
-      "import": "./dist/diff/index.js"
+      "import": "./dist/diff/index.js",
+      "default": "./dist/diff/index.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
-      "import": "./dist/comments/index.js"
+      "import": "./dist/comments/index.js",
+      "default": "./dist/comments/index.js"
     },
     "./collaboration": {
       "types": "./dist/collaboration/index.d.ts",
-      "import": "./dist/collaboration/index.js"
+      "import": "./dist/collaboration/index.js",
+      "default": "./dist/collaboration/index.js"
+    },
+    "./collaboration/server": {
+      "types": "./dist/collaboration/server.d.ts",
+      "import": "./dist/collaboration/server.js",
+      "default": "./dist/collaboration/server.js"
     },
     "./links": {
       "types": "./dist/links/index.d.ts",
-      "import": "./dist/links/index.js"
+      "import": "./dist/links/index.js",
+      "default": "./dist/links/index.js"
     },
     "./callout": {
       "types": "./dist/callout/index.d.ts",
-      "import": "./dist/callout/index.js"
+      "import": "./dist/callout/index.js",
+      "default": "./dist/callout/index.js"
     },
     "./toggle": {
       "types": "./dist/toggle/index.d.ts",
-      "import": "./dist/toggle/index.js"
+      "import": "./dist/toggle/index.js",
+      "default": "./dist/toggle/index.js"
     },
     "./toc": {
       "types": "./dist/toc/index.d.ts",
-      "import": "./dist/toc/index.js"
+      "import": "./dist/toc/index.js",
+      "default": "./dist/toc/index.js"
     },
     "./columns": {
       "types": "./dist/columns/index.d.ts",
-      "import": "./dist/columns/index.js"
+      "import": "./dist/columns/index.js",
+      "default": "./dist/columns/index.js"
     },
     "./pages": {
       "types": "./dist/pages/index.d.ts",
-      "import": "./dist/pages/index.js"
+      "import": "./dist/pages/index.js",
+      "default": "./dist/pages/index.js"
+    },
+    "./confluence": {
+      "types": "./dist/confluence/index.d.ts",
+      "import": "./dist/confluence/index.js",
+      "default": "./dist/confluence/index.js"
     },
     "./package.json": "./package.json"
   },

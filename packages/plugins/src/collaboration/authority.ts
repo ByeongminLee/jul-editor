@@ -15,6 +15,8 @@ import type { Doc, Registry, Store } from "@jul-editor/core";
 import { transformLists } from "./transform.js";
 import type { CollabMessage, WireOp } from "./types.js";
 import { applyWireOps } from "./wire.js";
+import { validateWireOps } from "./validate.js";
+import type { WireLimits } from "./validate.js";
 
 export interface AuthorityOptions {
   registry: Registry;
@@ -27,6 +29,8 @@ export interface AuthorityOptions {
   id?: string;
   /** How many sequenced batches are kept to rebase late client batches (default 1000). */
   logLimit?: number;
+  /** Caps for untrusted batches (see validate.ts; defaults apply per field). */
+  limits?: Partial<WireLimits>;
 }
 
 export interface Authority {
@@ -35,7 +39,7 @@ export interface Authority {
   getStore(): Store;
   snapshot(): { version: number; doc: Doc };
   /** Sequences one client batch. `null` means the batch is too old (or from the
-   * future) to rebase: the sender must resync from a snapshot. */
+   * future) to rebase, or it fails validateWireOps: the sender must resync from a snapshot. */
   submit(from: string, base: number, batch: number, ops: WireOp[]): Extract<CollabMessage, { t: "applied" }> | null;
   /** Protocol entry point for a hosted authority: feed it received messages,
    * broadcast (or address, see `to`) everything it returns. Handles `ops`
@@ -51,13 +55,17 @@ export function createAuthority(options: AuthorityOptions): Authority {
   let store: Store = options.store ?? fromDoc(normalizeDoc(options.doc ?? { version: 1, blocks: [{ id: "root", type: "paragraph", props: {}, content: [] }] }, registry), registry);
   let version = options.version ?? 0;
   const log: { seq: number; ops: WireOp[] }[] = [];
+  const limits = options.limits;
 
   function snapshot() {
     return { version, doc: toDoc(store) };
   }
 
   function submit(from: string, base: number, batch: number, ops: WireOp[]) {
-    if (base > version) return null;
+    if (!Number.isSafeInteger(base) || base < 0 || base > version) return null;
+    const checked = validateWireOps(ops, { registry, limits });
+    if (!checked.ok) return null; // untrusted input: unknown block/mark, unsafe URL, too big
+    ops = checked.ops;
     const oldest = log.length ? log[0]!.seq : version + 1;
     if (base < oldest - 1) return null; // fell out of the rebase window
     let rebased = ops;
